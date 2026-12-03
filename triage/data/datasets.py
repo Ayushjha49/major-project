@@ -27,6 +27,14 @@ FrameSampler = Callable[[int, float | None], np.ndarray]
 Transform = Callable[[np.ndarray], Any]
 
 
+def load_pose_array(path: Path) -> np.ndarray:
+    """Keypoints (T, 17, 3) from a ``.npy`` array or a pose-cache ``.npz`` (key ``keypoints``)."""
+    if path.suffix == ".npz":
+        with np.load(path) as z:
+            return z["keypoints"].astype(np.float32)
+    return np.load(path).astype(np.float32)
+
+
 class ClipDataset:
     def __init__(
         self,
@@ -78,7 +86,7 @@ class ClipDataset:
             if self.video_transform is not None:
                 video = self.video_transform(video)
         if self.load_pose:
-            pose = np.load(self.root / str(row["pose_path"])).astype(np.float32)
+            pose = load_pose_array(self.root / str(row["pose_path"]))
             if self.pose_transform is not None:
                 pose = self.pose_transform(pose)
         label = None if pd.isna(row["label"]) else int(TriageClass.from_name(str(row["label"])))

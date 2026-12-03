@@ -12,9 +12,9 @@ from synthetic data and is a pipeline test only.
 | 0 | Scaffold + `triage/core` (types, registry, config, paths, seed, logging) | ✅ done | 18 tests; ruff + mypy clean | `modules/core.md`, ADR-001…005 |
 | 1 | `triage/data` (manifest schema, labels, splits, video I/O, dataset, synthetic source) | ✅ done | +34 tests (52 total) | `modules/data.md`, `data_contract.md`, ADR-006, 007 |
 | 2 | `triage/evaluation` (metrics, CIs, calibration, clinical, subgroups, errors, compare, plots, report) | ✅ done | +20 tests (72 total) | `modules/evaluation.md`, `evaluation_protocol.md`, ADR-008, 009 |
-| 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done — awaiting review | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
-| 4 | `triage/pose` (YOLOv8n-pose backend, features, cache) | ⏭ next (after review) | — | — |
-| 5 | `triage/models` + `triage/losses` (pose MLP, classical baselines, TimeSformer, fusion, I3D) | pending | — | — |
+| 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
+| 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done — awaiting review | +25 tests (127 total) | `modules/pose.md`, ADR-016…022, `defence_guide.md` |
+| 5 | `triage/models` + `triage/losses` (pose MLP, classical baselines, TimeSformer, fusion, I3D) | ⏭ next (after review) | — | — |
 | 6 | `triage/training` + `triage/calibration` | pending | — | — |
 | 7 | End-to-end synthetic experiment (`make smoke`) | pending | — | — |
 | 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | pending | — | — |
@@ -64,6 +64,28 @@ from synthetic data and is a pipeline test only.
   patient split is now train 210 / val 45 / test 45, RED 14 / 3 / 3 (synthetic, pipeline test only).
 - Started `docs/defence_guide.md` with M3 questions.
 
+### 2026-12-03 — M4 pose extraction
+- Installed with uv: `pose` extra (ultralytics 8.4.226, torch 2.15.0); `vision` extra now uses
+  `opencv-python` instead of `-headless`, because ultralytics needs it (ADR-016).
+- Weights: `weights/yolov8n-pose.pt` (not in git), sha256 `c6fa93dd…b641d212` (full hash in
+  `configs/pose/yolov8n.yaml`).
+- Built `triage/pose`: `PoseSequence` contract in `core.types` (ADR-017), YOLO backend with
+  RGB→BGR conversion and telemetry off, subject selection by velocity-predicted IoU tracking
+  (ADR-018), body normalisation with clip-level torso scale (ADR-019), named clip features
+  (ADR-020), and a pose cache with settings provenance (ADR-021). Scripts: `extract_pose.py`,
+  `check_head_boxes.py`. `data.video_io.iter_frames` (single-pass decode) and `.npz` pose loading
+  added to `data`.
+- Measured on `bus.jpg`: mean keypoint confidence 0.616 with RGB→BGR conversion vs 0.586 without.
+- Bugs found by tests and fixed: the tracker split a person after a 2-frame miss (fixed with
+  velocity prediction); repeated sampler indices could misalign detections.
+- **Head-box re-check (M3 follow-up):** run on the two real ultralytics sample photos,
+  `outputs/head_box_check/20261203-232057/`. 5 people, all heads visually inside the box; box side
+  0.191–0.211 of person height for the 3 full-body people. **The mock-ED check could not be done:
+  `data/mock_ed/` is empty** (ADR-022).
+- Gate: ruff + mypy clean, **127 tests pass** (25 new; 4 of them use the real weights and are
+  skipped automatically when the weights are missing).
+- Not measured: pose accuracy or detection rate on ED / mock-ED footage (no footage exists).
+
 ## Open items / risks
 - The PAHS export must include **nurse triage category** and **arrival timestamps**; the
   nurse comparison and the temporal split depend on them.
@@ -72,9 +94,10 @@ from synthetic data and is a pipeline test only.
 - Unmapped EMR outcomes (LAMA, referral, transfer) need a decision from the clinical supervisors.
 - Sample size: at ~110 patients/day, 2 months of collection gives roughly 330 RED patients.
   That is close to the 300 gate.
-- Head-box size and coverage must be re-checked on real mock-ED footage with the real pose
-  backend (M4); synthetic proportions differ from real anatomy.
+- Head-box coverage: checked on real photos (ADR-022), but **must be re-checked on the first
+  mock-ED clips** (`scripts/check_head_boxes.py <clips>`) before any footage is exported.
+- Pose quality on overhead CCTV is unknown; if YOLOv8n is weak on mock-ED, try `yolov8s/m-pose`
+  (config change).
 - `person_crop` vs `letterbox` is an ablation to run on real data (ADR-012).
-- Defence guide: backfill questions for ADR-001…010.
-- The `ml` and `pose` extras (torch, transformers, ultralytics) are not installed yet; they are
-  needed from M4/M5.
+- The `ml` extra (transformers, xgboost) is not installed yet; install it at M5 and check it resolves with ultralytics' torch.
+- Defence guide: backfill questions for ADR-001…010 (still open).

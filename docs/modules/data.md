@@ -5,8 +5,8 @@
 | `schema.py` | Manifest columns, `normalise_manifest`, `validate_manifest` → `ValidationReport`, read/write CSV/Parquet |
 | `labels.py` | `map_outcome`, `apply_label_map` (config-driven EMR outcome → class) |
 | `splits.py` | `stratified_group_split`, `temporal_split`, `group_kfold`, `make_split`, `check_leakage`, `split_summary` |
-| `video_io.py` | `read_frames(path, indices)`, `video_info`, `write_video` (mp4 via OpenCV, or lossless `.npy`) |
-| `datasets.py` | `ClipDataset` (manifest split → `Sample`). Frame sampler and transforms are injected (built by `triage.preprocess`); no sampler = all frames |
+| `video_io.py` | `read_frames(path, indices)`, `iter_frames(path, indices)` (single-pass, one frame in memory; used by pose extraction), `video_info`, `write_video` (mp4 via OpenCV, or lossless `.npy`) |
+| `datasets.py` | `ClipDataset` (manifest split → `Sample`). Frame sampler and transforms are injected (built by `triage.preprocess`); no sampler = all frames. Pose files are read by `load_pose_array` (`.npz` or `.npy`) |
 | `sources/` | Adapters registered in `SOURCES`; `synthetic.py` is implemented, `pahs.py` comes once the data exists |
 
 ## Splitting algorithms

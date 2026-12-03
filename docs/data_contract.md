@@ -10,7 +10,7 @@ clip. Any data source becomes usable by writing an adapter that emits this table
 | `patient_id` | str | ✔ | ✘ | Pseudonymous encounter id; **the grouping key for splits** |
 | `source` | str | ✔ | ✘ | `synthetic` / `mock_ed` / `pahs` / `public` (provenance, ADR-004) |
 | `video_path` | str | ✔ | ✔ | Clip path relative to the source root (`.mp4`, `.avi`, `.npy`) |
-| `pose_path` | str |  | ✔ | Cached pose `.npy` (T×17×3), produced by `scripts/extract_pose.py` |
+| `pose_path` | str |  | ✔ | Cached pose: `.npz` from `scripts/extract_pose.py` (keypoints T×17×3 frame-normalised, boxes, frame indices, fps; `docs/modules/pose.md`) or a plain `.npy` (T×17×3) |
 | `t_start`, `t_end` | float |  | ✔ | Seconds within the original recording |
 | `fps` | float |  | ✔ | Clip frame rate |
 | `camera` | str |  | ✔ | `entry` / `overhead` / … |
