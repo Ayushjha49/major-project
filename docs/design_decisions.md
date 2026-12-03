@@ -147,7 +147,7 @@ normalised input shifts every activation and wastes pretraining.
 check showed the head's edge left visible. Sizing from torso length, plus 4 px padding, fixed it.
 A regression test now asserts full coverage of every rendered head.
 **Open.** Box size on real proportions and real detector noise must be checked on mock-ED
-footage in M4.
+footage in M4. *Update:* checked on real photos in M4 (ADR-022); the mock-ED check is still open.
 
 ## ADR-015 Synthetic video is rendered from the true skeleton (fix to ADR-007)
 **Context.** Found while testing M3. The synthetic generator drew the video from the *observed*
@@ -158,3 +158,67 @@ hold the observations.
 **Consequences.** More realistic pipeline tests: the pose stream sees detector-like noise that
 the video does not. The synthetic dataset was regenerated; its class counts changed because the
 random stream changed (synthetic only, no results affected).
+
+## ADR-016 Pose backend: YOLOv8n-pose with local, hashed weights
+**Context.** The proposal mixes MediaPipe (33 keypoints) with a 17-keypoint, 51-d feature. It needs
+a person detector for the ED anyway, and the pose files must be reproducible.
+**Decision.** Use ultralytics YOLOv8n-pose (box + COCO-17 in one pass) behind a `PoseBackend`
+protocol and registry. Weights come from a local file (`allow_download: false`) and their sha256
+goes into the cache provenance with the ultralytics and torch versions. Telemetry is turned off.
+Project frames are RGB; the backend converts to BGR, which is ultralytics' numpy convention
+(measured on `bus.jpg`: mean keypoint confidence 0.616 converted vs 0.586 unconverted).
+`opencv-python` replaces `opencv-python-headless`, because ultralytics depends on it and two cv2
+builds in one environment overwrite each other.
+**Consequences.** MediaPipe or a larger YOLO is a new backend or a config change. Weights are
+not in git; the hash in `configs/pose/yolov8n.yaml` says which file is expected.
+
+## ADR-017 `PoseSequence`: one subject, frame-normalised storage, pixel geometry
+**Decision.** The pose stream is a `PoseSequence` in `core.types`: (T, 17, 3) keypoints with x / W
+and y / H, conf = 0 for missing points, subject boxes in pixels (NaN when missing) and
+`frame_hw`. Every geometric feature first converts back to pixels.
+**Why.** Normalised files do not depend on resolution. Geometry in normalised units is distorted
+on non-square frames (a 45° lean on 16:9 reads as about 29°; the test checks this).
+**Consequences.** `ClipDataset` loads `.npz` caches as well as the older `.npy` arrays.
+
+## ADR-018 Subject selection by velocity-predicted IoU tracking
+**Context.** ED clips contain several people. Picking the largest or most confident person per
+frame switches identity when people cross, and mixes two bodies into one sequence.
+**Decision.** Default `iou_track`: greedy IoU linking with a constant-velocity box prediction,
+gaps ≤ 5 frames bridged; keep the track seen in most frames. `target_box` takes an external box
+(the ByteTrack patient box from M9). The others stay available for ablation.
+**Why the prediction.** Without it, a walking patient missed for 2 frames had zero IoU with the
+stale box and the track split (failing unit test, now fixed).
+**Consequences.** Good enough for 5 s offline clips. Live re-scoring needs ByteTrack (M9).
+
+## ADR-019 Body normalisation with one torso scale per clip
+**Decision.** Hip-centred, divided by the **clip-median** torso length. Missing hips fall back to
+the shoulder midpoint; the source used is logged.
+**Why.** Removes where the patient is and how far they are from the camera. One scale per clip
+(not per frame) keeps the shrinking of the torso during a fall visible to the model.
+**Consequences.** Per-frame scale is not offered; it would remove the collapse signal.
+
+## ADR-020 Named clip features and NaN for "cannot compute"
+**Decision.** Alongside the 51-d per-frame vector, compute named clip features (trunk angle,
+lying fraction, collapse rise, hip drop, speed, sway, jitter, cadence, stride, arm swing). These
+feed the classical baselines (pose + logistic regression / XGBoost) and error analysis.
+Uncomputable values are NaN, never 0.
+**Why.** An interpretable baseline is needed to show what the video model adds. 0 would mean
+"no movement", which is a clinical statement, not a missing value.
+**Consequences.** Baselines must impute explicitly (M5).
+
+## ADR-021 Pose cache keyed by settings, with provenance
+**Decision.** `pose_cache/<tag>/` where `tag` hashes the backend description (weights hash,
+versions, thresholds), selection and sampler; the device is excluded. `extraction.json` stores
+those settings. Writing into a folder with different settings is an error. The source manifest
+changes only with `--update-manifest`.
+**Why.** Pose extraction is the slowest offline step. It must be reused, but two extractions
+must never be mixed in one dataset.
+
+## ADR-022 Head-box size check on real detector output (follow-up to ADR-014)
+**Context.** ADR-014 left open whether the head boxes cover real heads.
+**Done.** `scripts/check_head_boxes.py` measures box size and draws a review sheet. On the two
+ultralytics sample photos (real people, real detector; not CCTV): 5 people, all heads visually
+covered, box side 0.19–0.21 of person height for the 3 full-body people, about 1.5× a typical
+head (`outputs/head_box_check/20261203-232057/`). The box parameters stay unchanged.
+**Still open.** No mock-ED footage exists (`data/mock_ed/` is empty). The check must be repeated
+on the first mock-ED clips (overhead view, low resolution) before any footage is exported.

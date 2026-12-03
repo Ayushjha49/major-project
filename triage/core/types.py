@@ -110,3 +110,46 @@ class Prediction:
     @property
     def predicted_class(self) -> TriageClass:
         return TriageClass(int(np.argmax(self.calibrated_probs)))
+
+
+@dataclass
+class PoseSequence:
+    """Pose of ONE subject over a clip: the contract between ``triage.pose`` and its consumers.
+
+    keypoints: (T, 17, 3) float32 — (x, y, confidence), x and y **normalised to the frame**
+               (x / W, y / H; [0, 1] inside the frame). Frames without a detection have all zeros
+               (confidence 0 marks "missing"; never NaN, so arrays stay model-safe).
+    boxes:     (T, 4) float32 person box xyxy in **pixels**; NaN where there is no detection.
+    box_conf:  (T,) float32 detector confidence; 0 where missing.
+    frame_hw:  (H, W) of the source frames (needed to convert between pixels and normalised).
+    meta:      backend name, weights hash, selection strategy, ... (provenance)
+    """
+
+    keypoints: np.ndarray
+    boxes: np.ndarray
+    box_conf: np.ndarray
+    frame_hw: tuple[int, int]
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        T = self.keypoints.shape[0]
+        if self.keypoints.shape != (T, NUM_KEYPOINTS, 3):
+            raise ValueError(f"keypoints must be (T, {NUM_KEYPOINTS}, 3), got {self.keypoints.shape}")
+        if self.boxes.shape != (T, 4) or self.box_conf.shape != (T,):
+            raise ValueError("boxes must be (T, 4) and box_conf (T,)")
+
+    def __len__(self) -> int:
+        return int(self.keypoints.shape[0])
+
+    @property
+    def detected(self) -> np.ndarray:
+        """(T,) bool: frames where the subject was detected."""
+        return np.isfinite(self.boxes).all(1)
+
+    def keypoints_px(self) -> np.ndarray:
+        """Keypoints with x, y in pixels."""
+        H, W = self.frame_hw
+        out = self.keypoints.copy()
+        out[..., 0] *= W
+        out[..., 1] *= H
+        return out

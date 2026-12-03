@@ -17,6 +17,9 @@ make install      # uv creates .venv with Python 3.11 and installs all extras
 make test         # unit + integration tests
 make check        # lint + typecheck + tests
 ```
+Pose extraction needs the YOLOv8n-pose weights in `weights/yolov8n-pose.pt` (not in git; get
+them from the Ultralytics assets release and check the SHA-256 in `configs/pose/yolov8n.yaml`).
+Runs never download weights by themselves.
 
 ## Layout
 | Path | Purpose |

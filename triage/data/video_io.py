@@ -7,7 +7,7 @@ clip never has to be fully decoded when only 8 frames are needed.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +76,41 @@ def read_frames(path: Path | str, indices: Sequence[int] | None = None) -> np.nd
     if not frames:
         raise OSError(f"no frames decoded from {path}")
     return np.stack(frames).astype(np.uint8)
+
+
+def iter_frames(path: Path | str, indices: Sequence[int] | None = None) -> Iterator[tuple[int, np.ndarray]]:
+    """Yield (index, uint8 RGB frame) for the requested indices (sorted, de-duplicated), decoding
+    the file once in a single pass. Memory stays at one frame, which matters for 1080p clips."""
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    wanted = None if indices is None else sorted({int(i) for i in indices})
+    if path.suffix == ".npy":
+        arr = np.load(path, mmap_mode="r")
+        for i in range(arr.shape[0]) if wanted is None else wanted:
+            if 0 <= i < arr.shape[0]:
+                yield i, np.ascontiguousarray(arr[i], dtype=np.uint8)
+        return
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise OSError(f"cannot open video {path}")
+    try:
+        want = None if wanted is None else set(wanted)
+        last = -1 if wanted is None else wanted[-1]
+        i = 0
+        while wanted is None or i <= last:
+            if want is None or i in want:
+                ok, f = cap.read()
+                if not ok:
+                    break
+                yield i, cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
+            elif not cap.grab():
+                break
+            i += 1
+    finally:
+        cap.release()
 
 
 def write_video(path: Path | str, frames: np.ndarray, fps: float) -> None:

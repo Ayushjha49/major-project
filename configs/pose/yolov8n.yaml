@@ -1,0 +1,21 @@
+# Pose extraction (triage.pose). See docs/modules/pose.md.
+backend:
+  name: yolo
+  weights: weights/yolov8n-pose.pt   # sha256 c6fa93dd1ee4a2c18c900a45c1d864a1c6f7aba75d84f91648a30b7fb641d212
+  imgsz: 640
+  conf: 0.25                         # person detection threshold
+  iou: 0.7                           # NMS IoU
+  device: auto                       # cuda > mps > cpu
+  batch: 16
+  half: false
+  max_det: 20
+  allow_download: false              # never fetch weights silently during a run
+selection:
+  strategy: iou_track                # target_box once M9 hands over tracked boxes
+  iou_thr: 0.3
+  max_gap: 5
+sampler: {name: fixed_rate, target_fps: 15}
+features:
+  min_conf: 0.3                      # keypoint visibility threshold
+  max_gap: 5                         # frames interpolated across
+  lying_deg: 60

@@ -11,7 +11,7 @@
  preprocess/        sample frames (8 uniform/random-segment for video, 15 fps for pose); letterbox or person-crop
                     to 224²; normalise → float32 T×C×H×W (numpy); face blur only for exported footage
    ▼
- pose/              YOLOv8n-pose → 17 COCO keypoints (x, y, conf) → bbox-normalised features
+ pose/              YOLOv8n-pose → one subject per clip (IoU tracking) → PoseSequence (17 COCO kps) → body-normalised features
    ▼
  models/            TimeSformer (video CLS 768-d)  ⊕  pose encoder (64-d)  → fusion head → 3 logits
    ▼
@@ -43,7 +43,7 @@
 | `data` | source-specific files | manifest DataFrame → `Sample` | core |
 | `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
 | `preprocess` | raw frames (T×H×W×3 uint8), fps, optional person box / pose | float32 numpy T×C×H×W; frame indices (samplers); de-identified frames | core |
-| `pose` | raw frames | keypoints (T×17×3) | core |
+| `pose` | raw frames (via `data.video_io`), sampler, optional target box | `PoseSequence` (T×17×3 frame-normalised + subject boxes); clip features; `pose_cache/<tag>/*.npz` | core, data (video I/O), ultralytics |
 | `models` | `Sample` batch | logits (B×3) (+ aux logits) | core, torch |
 | `losses` | logits, targets | scalar loss | torch |
 | `training` | config, datasets, model, loss | checkpoints, history | models, losses, data |
