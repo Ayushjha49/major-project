@@ -1,0 +1,52 @@
+# Data Contract
+
+The **manifest** is the only interface between raw data and the rest of the system: one row per
+clip. Any data source becomes usable by writing an adapter that emits this table.
+
+## Columns
+| Column | Type | Required | Nullable | Meaning |
+|---|---|---|---|---|
+| `clip_id` | str | ✔ | ✘ | Unique clip id |
+| `patient_id` | str | ✔ | ✘ | Pseudonymous encounter id; **the grouping key for splits** |
+| `source` | str | ✔ | ✘ | `synthetic` / `mock_ed` / `pahs` / `public` (provenance, ADR-004) |
+| `video_path` | str | ✔ | ✔ | Clip path relative to the source root (`.mp4`, `.avi`, `.npy`) |
+| `pose_path` | str |  | ✔ | Cached pose `.npy` (T×17×3), produced by `scripts/extract_pose.py` |
+| `t_start`, `t_end` | float |  | ✔ | Seconds within the original recording |
+| `fps` | float |  | ✔ | Clip frame rate |
+| `camera` | str |  | ✔ | `entry` / `overhead` / … |
+| `arrival_ts` | datetime |  | ✔ | Arrival time; needed for the temporal split and time-of-day subgroups |
+| `label` | str | ✔ | ✔ | `GREEN` / `YELLOW` / `RED`; null = unlabelled |
+| `outcome_raw` | str |  | ✔ | Raw EMR disposition, mapped to `label` via `data.label_map` |
+| `nurse_triage` | str |  | ✔ | Nurse triage category, **needed for the nurse-baseline comparison** |
+| `age`, `sex` | float, str |  | ✔ | Demographics for subgroup analysis |
+| `activity_tag` | str |  | ✔ | `walking` / `sitting` / `lying` / `assisted` / `collapsed` / `stretcher` |
+| `split` | str |  | ✔ | `train` / `val` / `test` (assigned by `triage.data.splits`) |
+
+## Validation rules (`triage.data.schema.validate_manifest`)
+Errors: missing required columns; empty manifest; nulls in non-nullable columns; duplicate
+`clip_id`; invalid `source`/`label`/`nurse_triage`/`split`; `t_end ≤ t_start`; age outside
+0–120; one patient with several labels or sources; **one patient in several splits (leakage)**.
+Warnings: age < 18 (the protocol excludes paediatric patients); a class with no patients;
+unknown activity tag; extra columns.
+
+## Labels
+The proposal labels by **outcome**: ICU / HDU / in-hospital death → RED, ward admission →
+YELLOW, ED discharge → GREEN. The mapping is set in `configs/data/<source>.yaml: label_map`.
+`apply_label_map` returns the raw outcomes it could not map (e.g. LAMA, referral, transfer),
+so they are seen rather than silently dropped. *Decide how to handle these with the clinical
+supervisors before training.*
+
+> The target is **outcome-based acuity**, not the nurse's triage category. Report it that way.
+
+## Adding the real PAHS data (checklist)
+1. Inspect the delivered export: video layout (continuous recordings or pre-cut clips?), EMR
+   fields, id linkage, timestamps, time zone.
+2. Write `triage/data/sources/pahs.py` with `@SOURCES.register("pahs") def build_manifest(root, **kw)`.
+   If recordings are continuous, use `triage.segmentation` to cut clips (Milestone 9).
+3. Fill in `configs/data/pahs.yaml` (`build:` kwargs, `label_map`, split strategy `temporal`).
+4. Run `validate_manifest` and resolve every error. Read every warning.
+5. Run `scripts/extract_pose.py` to fill `pose_path`.
+6. Check `split_summary`: is the RED count in the test split enough? (The evaluation report's
+   data-sufficiency gate reads the same numbers.)
+
+No other module needs to change.

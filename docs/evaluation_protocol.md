@@ -1,0 +1,58 @@
+# Evaluation Protocol
+
+The evaluation framework existed **before any model**. Every model, baseline, and the nurse
+comparator goes through the same code (`triage.evaluation`), so numbers are comparable and
+reproducible.
+
+## 1. Rules that protect validity
+1. **Test set touched once.** Model selection, early stopping, temperature scaling and the RED
+   threshold τ all use the **validation** split. The test split is used only for the final report.
+2. **Patient-level everything.** Splits are by patient (ADR-006), and CIs come from a
+   patient-level (cluster) bootstrap.
+3. **Provenance guard.** Only `source = pahs` data gives research results; anything else is
+   watermarked `PIPELINE TEST — NOT RESEARCH RESULTS` (ADR-004).
+4. **Pre-specified targets** (from the proposal): macro AUC > 0.80, RED sensitivity ≥ 0.85,
+   ECE < 0.05. They are reported as *met (whole CI)*, *point estimate only*, or *not met*.
+5. **Data-sufficiency gate.** The primary targets apply only if ≥ 300 RED patients were captured.
+   Otherwise the project reports baseline / protocol-validation results with CIs.
+
+## 2. Decision rule (ADR-008)
+`RED if p_RED ≥ τ, else argmax(p_GREEN, p_YELLOW)`. τ is the largest threshold that reaches the
+target RED sensitivity (0.85) on validation (`threshold_for_sensitivity`). We do not use plain
+argmax: with a 5 % RED prevalence, argmax keeps specificity high but misses RED patients, which
+is the wrong trade-off for triage.
+
+## 3. Metrics and why each is there
+| Group | Metrics | Why |
+|---|---|---|
+| Discrimination | OvR ROC-AUC per class, macro, micro; RED-vs-rest AUC (DeLong CI); PR-AUC | Threshold-free ranking quality. PR-AUC is informative for the rare RED class |
+| Operating point | Sensitivity (recall), specificity, PPV (precision), NPV, F1 per class; balanced accuracy; accuracy; MCC | What nurses actually experience at τ |
+| Ordinal / clinical | Under-triage, over-triage, critical under-triage (RED not flagged), RED→GREEN rate, quadratic-weighted κ | Errors are not equal; under-triage of RED is the worst |
+| Calibration | ECE (top-label, adaptive, class-wise), MCE, Brier, NLL, reliability diagrams before/after temperature scaling | A probability shown to a nurse must mean what it says |
+| Utility | Decision curve (net benefit vs alert-all / alert-none), alert burden per hour, sensitivity at a fixed alert rate, sensitivity at 80 % specificity | Is acting on the alert better than the alternatives, and is the workload tolerable? |
+| Robustness | Subgroups: age band, sex, time of day, camera, activity tag (flagged when n < 30 or no RED) | Fairness and failure modes |
+| Errors | Lists of missed REDs and false alerts with context; error rate by activity | Feedback for data collection and model design |
+
+## 4. Statistical methods
+* **Patient-level bootstrap** (default 1000 resamples, percentile 95 % CI). A resample where a
+  metric is undefined (e.g. no RED) is skipped, and `n_valid` reports how many remained.
+* **Wilson interval** for RED sensitivity. With about 75 RED test patients the half-width is
+  ≈ ±0.08–0.11, matching the proposal's ±11 % power statement.
+* **DeLong test** for correlated AUCs on the same patients (model vs baseline, model vs nurse,
+  RED-vs-rest).
+* **Paired bootstrap** of the macro-AUC difference (the same resamples for both models).
+
+## 5. Baselines
+| Baseline | Status |
+|---|---|
+| Prevalence / majority class | trivial floor |
+| Nurse triage category (`nurse_triage`, same patients) | **the key clinical comparator**; the PAHS export must include it |
+| Pose features + logistic regression / XGBoost | Milestone 5 |
+| I3D-style 3D CNN | Milestone 5 |
+| TimeSformer video-only (ablation without pose) | Milestone 5 |
+| TimeSformer + pose (proposed) | Milestone 5 |
+| Ip et al. 2024 (0.693), literature nurse AUC (≈0.67) | **context only**: different cohort, task and label |
+
+## 6. Outputs (per run)
+`outputs/runs/<experiment>/<timestamp>/eval/`: `metrics.json`, `predictions.csv`, `tables/*.csv`,
+`figures/*.png`, `report.md`, `report.html` (self-contained).

@@ -1,0 +1,17 @@
+# Procedurally generated clips. PIPELINE TESTING ONLY — never research results (ADR-004).
+source: synthetic
+root: data/synthetic/processed
+build:                       # kwargs for triage.data.sources.synthetic.build_manifest
+  num_patients: 300
+  clips_per_patient: 1
+  class_prior: [0.70, 0.25, 0.05]   # GREEN, YELLOW, RED (proposal: RED ~5% of census)
+  duration_s: 5.0
+  fps: 15.0
+  frame_size: [224, 224]
+  difficulty: 0.5
+  video_format: mp4                 # npy is lossless but ~11 MB/clip; mp4 ~0.1 MB
+  seed: 0
+split:
+  strategy: stratified_group        # temporal | stratified_group | predefined
+  fracs: [0.70, 0.15, 0.15]
+label_map: null                     # synthetic labels are generated directly

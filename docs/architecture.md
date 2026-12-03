@@ -1,0 +1,60 @@
+# System Architecture
+
+## 1. Pipeline (runtime view)
+
+```
+ CCTV (entry + overhead, 1080p30)
+   │  capture/      frame iterator from RTSP / file / webcam, rolling buffer
+   ▼
+ segmentation/      MOG2 motion gate → YOLO person detection → ByteTrack IDs → 5 s clip per track
+   ▼
+ preprocess/        temporal sampling (8 frames for video, 15 fps for pose), resize 224², [0,1], optional face blur
+   ▼
+ pose/              YOLOv8n-pose → 17 COCO keypoints (x, y, conf) → bbox-normalised features
+   ▼
+ models/            TimeSformer (video CLS 768-d)  ⊕  pose encoder (64-d)  → fusion head → 3 logits
+   ▼
+ calibration/       temperature scaling → calibrated probs;  τ chosen for target RED sensitivity
+   ▼
+ inference/         Prediction per clip; per-track rolling re-score every 5 min; alert rules + cooldown
+   ▼
+ serve/ + dashboard FastAPI (REST + WebSocket) → React: live overlay, queue, alerts (confirm/dismiss), XAI
+                    xai/ supplies GradCAM / attention rollout / pose attribution on demand
+```
+
+## 2. Research view (offline)
+
+```
+ data/sources/<adapter>  →  manifest (validated schema)  →  splits (patient-level, temporal)
+        │                                                        │
+        ▼                                                        ▼
+ extract_pose (cached)  →  ClipDataset  →  training/ (phase 1-3)  →  checkpoints
+                                                                     │
+                                       calibration/ (on validation) ◄┘
+                                                                     │
+                                       evaluation/ (on test only)  ◄─┘  → metrics.json, figures, report
+```
+
+## 3. Module contracts
+| Module | Input | Output | Depends on |
+|---|---|---|---|
+| `core` | — | types, registry, config, paths, seeding | numpy, omegaconf |
+| `data` | source-specific files | manifest DataFrame → `Sample` | core |
+| `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
+| `preprocess` | raw frames (H×W×3 uint8) | tensor T×C×H×W float | core |
+| `pose` | raw frames | keypoints (T×17×3) | core |
+| `models` | `Sample` batch | logits (B×3) (+ aux logits) | core, torch |
+| `losses` | logits, targets | scalar loss | torch |
+| `training` | config, datasets, model, loss | checkpoints, history | models, losses, data |
+| `calibration` | val logits, labels | temperature T, threshold τ | core |
+| `xai` | model, clip | heatmaps | models |
+| `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
+| `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
+| `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
+
+Rule: a module may depend only on modules above it in this table, and only through the types in
+`triage/core/types.py`. Components are chosen from config through `Registry` objects, so they can
+be replaced without editing their callers.
+
+## 4. Class-index convention
+`0 = GREEN, 1 = YELLOW, 2 = RED` (ascending severity; see ADR-001).
