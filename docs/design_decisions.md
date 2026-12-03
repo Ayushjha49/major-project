@@ -72,3 +72,32 @@ decision curve).
 and tests them against sklearn and known closed-form values.
 **Consequences.** All models and baselines share one audited code path, so differences between
 numbers come from the models, not from the metric code.
+
+## ADR-010 Literature reference values: provenance and presentation
+**Context.** The proposal compares against two external numbers. One was checked by the team;
+the other has no source. The first version of `LITERATURE` (`triage/evaluation/report.py`) also
+held details that had not been checked, and wrote literature values into the `macro_auc`
+column of the comparison table.
+**Verified (by the team, against the paper).** Ip W. et al., "Hospitalization prediction from
+the emergency department using computer vision AI with short patient video clips", *npj Digital
+Medicine* 7:371 (2024), **doi:10.1038/s41746-024-01375-3**: a Stanford (US) ED study. Its
+target is **hospital admission** (binary). Video-only AUROC **0.693 [0.689–0.696]**; triage
+clinical data AUROC **0.678**. (The proposal also quotes 0.714 for video + clinical data; it is
+not used as a reference row.)
+**Not verified.** The proposal's "traditional nurse triage AUC (≈0.67)" (objective 4,
+outcome 8) has **no citation**. It may be a rounding of Ip et al.'s 0.678, which is a
+*triage clinical data* model, not nurse triage.
+**Decision.**
+1. Every literature row carries a `source` (the DOI for Ip et al.; "uncited in proposal" for
+   ≈0.67) and its own metric description.
+2. The ≈0.67 row is labelled **"uncited in proposal, not a nurse benchmark"**. A real nurse
+   comparison comes only from the `nurse_triage` column on the same patients (`nurse_baseline`).
+3. Literature values go in separate `reported_metric` / `reported_value` columns, never in
+   `macro_auc`. Ip et al.'s binary admission AUROC is not comparable to our 3-class macro AUC.
+   The nearest analogue is our RED-vs-rest or admitted-vs-discharged AUC, and even that differs
+   in cohort, camera, timing (before vs after triage) and label.
+**Consequences.** The report cannot suggest our model "beats" a literature number on the same
+footing. The proposal text for objective 4 and outcome 8 should be revised to cite a source for
+the nurse figure, or to drop it in favour of the same-cohort nurse comparison. A related open
+item: the proposal's 59 % nurse-accuracy figure cites [20], a study at a *paediatric* hospital
+(Kanti Children's), while this study excludes patients under 18. The citation should be checked.

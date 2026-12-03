@@ -51,7 +51,8 @@ is the wrong trade-off for triage.
 | I3D-style 3D CNN | Milestone 5 |
 | TimeSformer video-only (ablation without pose) | Milestone 5 |
 | TimeSformer + pose (proposed) | Milestone 5 |
-| Ip et al. 2024 (0.693), literature nurse AUC (≈0.67) | **context only**: different cohort, task and label |
+| Ip et al. 2024 (doi:10.1038/s41746-024-01375-3): video-only AUROC 0.693 [0.689–0.696], triage clinical data 0.678. Stanford ED, binary hospital-admission target | **context only**: different cohort, task and label; shown in a separate column, never as macro AUC (ADR-010) |
+| "Nurse triage ≈0.67" (proposal) | **uncited in proposal, not a nurse benchmark**; listed only so the report covers the proposal's numbers (ADR-010) |
 
 ## 6. Outputs (per run)
 `outputs/runs/<experiment>/<timestamp>/eval/`: `metrics.json`, `predictions.csv`, `tables/*.csv`,

@@ -306,3 +306,8 @@ def test_compare_models(data, rng):
     assert tab.iloc[0]["model"] == "ours"
     assert tab.loc[tab.model == "baseline", "delong_p_vs_ref"].iloc[0] < 0.05
     assert tab["cohort"].str.startswith("literature").sum() == 3
+    lit = tab[tab["cohort"].str.startswith("literature")]
+    assert lit["macro_auc"].isna().all()  # literature never sits in the same-cohort metric column
+    assert lit["source"].notna().all()
+    assert (lit["source"] == "doi:10.1038/s41746-024-01375-3").sum() == 2
+    assert "not a nurse benchmark" in lit.loc[lit.model.str.startswith("Nurse"), "cohort"].iloc[0]

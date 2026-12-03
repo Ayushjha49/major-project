@@ -41,9 +41,17 @@ from synthetic data and is a pipeline test only.
   issues fixed.
 - Initial commit `38f3f3d`.
 
+### 2026-12-03 — literature references corrected (ADR-010)
+- Ip et al. 2024 verified by the team (doi:10.1038/s41746-024-01375-3, Stanford, admission
+  target, video-only AUROC 0.693 [0.689–0.696], triage clinical data 0.678). Source recorded.
+- Proposal's "nurse ≈0.67" marked uncited and not a nurse benchmark.
+- Literature values moved out of the `macro_auc` column into `reported_metric` / `reported_value`.
+
 ## Open items / risks
 - The PAHS export must include **nurse triage category** and **arrival timestamps**; the
   nurse comparison and the temporal split depend on them.
+- Proposal text: cite a source for the nurse ≈0.67 figure or drop it; check that the 59 % nurse
+  accuracy citation [20] (a paediatric hospital) fits an adult-only study.
 - Unmapped EMR outcomes (LAMA, referral, transfer) need a decision from the clinical supervisors.
 - Sample size: at ~110 patients/day, 2 months of collection gives roughly 330 RED patients.
   That is close to the 300 gate.

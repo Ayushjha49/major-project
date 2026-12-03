@@ -48,26 +48,35 @@ from triage.evaluation.subgroups import subgroup_metrics
 
 WATERMARK = "PIPELINE TEST — NOT RESEARCH RESULTS"
 
-# External reference values from the proposal's literature. They come from DIFFERENT cohorts
-# and tasks, so they are context only, never a paired comparison.
+# External reference values. They come from DIFFERENT cohorts, tasks and labels, so they are
+# context only, never a paired comparison (ADR-010). They go in their own column, never in
+# ``macro_auc``: Ip et al. report a binary admission AUROC, not a 3-class macro AUC.
+IP_2024_DOI = "doi:10.1038/s41746-024-01375-3"
 LITERATURE: list[dict[str, Any]] = [
     {
-        "name": "Ip et al. 2024 — video-only (hospitalisation)",
-        "metric": "AUROC",
+        "name": "Ip et al. 2024 — video-only",
+        "metric": "AUROC (binary: hospital admission)",
         "value": 0.693,
-        "note": "US ED, phone video after triage, binary admission target; not same cohort",
+        "ci": (0.689, 0.696),
+        "source": IP_2024_DOI,
+        "note": "US ED (Stanford), short phone video after triage, admission target; not same cohort",
     },
     {
         "name": "Ip et al. 2024 — triage clinical data",
-        "metric": "AUROC",
+        "metric": "AUROC (binary: hospital admission)",
         "value": 0.678,
-        "note": "not same cohort",
+        "ci": None,
+        "source": IP_2024_DOI,
+        "note": "US ED (Stanford), triage clinical data only, admission target; not same cohort",
     },
     {
-        "name": "Nurse triage (proposal, literature)",
-        "metric": "AUC",
+        "name": "Nurse triage ≈0.67 (proposal)",
+        "metric": "AUC (unspecified)",
         "value": 0.67,
-        "note": "approximate; use the nurse_triage column for a same-cohort comparison",
+        "ci": None,
+        "source": "uncited in proposal",
+        "note": "uncited in proposal, not a nurse benchmark; same-cohort nurse comparison needs the "
+        "nurse_triage column",
     },
 ]
 
@@ -381,8 +390,15 @@ def compare_models(
             )["diff"]
         rows.append(row)
     for lit in LITERATURE:
+        lit_ci = f" [{lit['ci'][0]:.3f}, {lit['ci'][1]:.3f}]" if lit["ci"] else ""
         rows.append(
-            {"model": lit["name"], "cohort": "literature (" + lit["note"] + ")", "macro_auc": lit["value"]}
+            {
+                "model": lit["name"],
+                "cohort": "literature (" + lit["note"] + ")",
+                "reported_metric": lit["metric"],
+                "reported_value": f"{lit['value']:.3f}{lit_ci}",
+                "source": lit["source"],
+            }
         )
     return pd.DataFrame(rows)
 
