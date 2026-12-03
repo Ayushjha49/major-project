@@ -17,8 +17,9 @@ Plan: milestones M0–M14 (see `docs/PROGRESS.md`). Architecture: `docs/architec
   Never remove or bypass the provenance guard (`ProvenanceError`, ADR-004).
 - The test split is used once, for final reporting. Model selection, early stopping,
   temperature scaling and the RED threshold τ use the **validation** split only.
-- Literature numbers (Ip et al. 0.693, nurse ≈0.67) are context from other cohorts, never a
-  paired comparison.
+- Literature numbers are context from other cohorts, never a paired comparison. Ip et al. 2024
+  (doi:10.1038/s41746-024-01375-3, binary admission AUROC 0.693) is verified. The proposal's
+  "nurse ≈0.67" is uncited and must not be presented as a nurse benchmark (ADR-010).
 
 ## How to work
 - **One module/milestone at a time.** Each milestone needs code + unit tests + a doc page
