@@ -1,9 +1,10 @@
 """Manifest-driven clip dataset.
 
 ``ClipDataset`` reads one manifest split and yields :class:`triage.core.types.Sample`.
-It does not know about TimeSformer, YOLO or any specific model. Frame sampling and
-transforms are injected as callables (built by ``triage.preprocess``), so the same
-dataset serves the video model, the pose-only baselines and evaluation.
+It does not know about TimeSformer, YOLO or any specific model. Which frames to read
+(``frame_sampler``) and how to transform them are model decisions, injected as callables
+built by ``triage.preprocess`` from config. Without a sampler, all frames are read. The same
+dataset therefore serves the video model, the pose-only baselines and evaluation.
 
 It works without torch (it returns numpy arrays). ``triage.training`` wraps it into a
 ``torch.utils.data.Dataset`` with a collate function.
@@ -21,16 +22,9 @@ import pandas as pd
 from triage.core.types import Sample, TriageClass
 from triage.data.video_io import read_frames, video_info
 
-FrameSampler = Callable[[int], np.ndarray]  # num_frames -> indices
+# (num_frames, fps or None) -> frame indices; see triage.preprocess.temporal.FrameSampler
+FrameSampler = Callable[[int, float | None], np.ndarray]
 Transform = Callable[[np.ndarray], Any]
-
-
-def uniform_indices(num_frames: int, num_samples: int) -> np.ndarray:
-    """Centre of ``num_samples`` equal segments (deterministic; TSN-style test sampling)."""
-    if num_frames <= 0:
-        raise ValueError("num_frames must be positive")
-    edges = np.linspace(0, num_frames, num_samples + 1)
-    return np.clip(((edges[:-1] + edges[1:]) / 2).astype(int), 0, num_frames - 1)
 
 
 class ClipDataset:
@@ -54,7 +48,7 @@ class ClipDataset:
         self.root = Path(root)
         self.load_video = load_video
         self.load_pose = load_pose
-        self.frame_sampler = frame_sampler or (lambda n: uniform_indices(n, 8))
+        self.frame_sampler = frame_sampler
         self.video_transform = video_transform
         self.pose_transform = pose_transform
         if load_pose and self.df["pose_path"].isna().any():
@@ -77,8 +71,10 @@ class ClipDataset:
         video = pose = None
         if self.load_video:
             path = self.root / str(row["video_path"])
-            n, _ = video_info(path)
-            video = read_frames(path, self.frame_sampler(n).tolist())
+            n, header_fps = video_info(path)
+            fps = float(row["fps"]) if "fps" in row and pd.notna(row["fps"]) else (header_fps or None)
+            indices = None if self.frame_sampler is None else self.frame_sampler(n, fps).tolist()
+            video = read_frames(path, indices)
             if self.video_transform is not None:
                 video = self.video_transform(video)
         if self.load_pose:

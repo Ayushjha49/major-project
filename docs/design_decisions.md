@@ -101,3 +101,60 @@ footing. The proposal text for objective 4 and outcome 8 should be revised to ci
 the nurse figure, or to drop it in favour of the same-cohort nurse comparison. A related open
 item: the proposal's 59 % nurse-accuracy figure cites [20], a study at a *paediatric* hospital
 (Kanti Children's), while this study excludes patients under 18. The citation should be checked.
+
+## ADR-011 Preprocessing outputs numpy; frame sampling moved out of `data`
+**Decision.** `triage.preprocess` returns float32 numpy (T, C, H, W). Torch conversion happens in
+the training/inference collate step. Frame sampling (`FrameSampler(num_frames, fps)`) lives in
+`preprocess` and is injected into `ClipDataset`; without a sampler the dataset reads every frame.
+**Why.** Preprocessing is then usable and testable without the ML stack (e.g. on the serving
+machine or in data-QC scripts). Which frames to use is a model decision, so `data` makes none.
+**Consequences.** `data.datasets.uniform_indices` moved to `preprocess.temporal`. The sampler
+takes the clip's fps (manifest `fps`, else the video header), which the pose stream needs.
+
+## ADR-012 Letterbox (then person crop) instead of plain resize or centre crop
+**Context.** The proposal says "resize to 224×224". CCTV frames are 16:9.
+**Decision.** The default is `letterbox`. Once person boxes exist (M4) the target is
+`person_crop` (one square window per clip around the union of the person's boxes). `squash` and
+`center_crop` remain available for ablations.
+**Why.** Squashing distorts body proportions by 1.78× horizontally (lean angle, stride width).
+Centre cropping drops ~22 % of the view on each side, and patients walk in at the edges; a unit
+test shows such a patient disappearing. Letterbox loses nothing but makes the patient small, which
+is why person crop is the goal.
+**Consequences.** Person crop makes M4's boxes an input to video preprocessing. The choice is an
+ablation to run on real data, not a settled fact.
+
+## ADR-013 Normalisation statistics come from the backbone's checkpoint
+**Context.** The proposal normalises to [0, 1] only.
+**Decision.** Support [0, 1] (`unit` preset) plus mean/std standardisation. The statistics for a
+pretrained backbone are read from that checkpoint's preprocessor configuration in M5 and passed
+explicitly, not typed from memory.
+**Why.** A network sees inputs on the scale it was pretrained on. Feeding a differently
+normalised input shifts every activation and wastes pretraining.
+
+## ADR-014 Face de-identification for exports, from pose keypoints; not on model input
+**Decision.**
+* Blur heads in anything that leaves secure storage: dashboard history, error galleries, report
+  figures, exports.
+* Head boxes come from COCO face keypoints and are sized from body scale (torso length).
+* Gaps are filled from the nearest box; if still unknown, the whole frame is blurred.
+* Model input stays unblurred by default.
+**Why.**
+* Pallor and cyanosis (named in the proposal) are facial cues, and raw training data stays in
+  approved, access-controlled storage.
+* Frontal face detectors miss small, profile CCTV faces; pose still finds the head.
+* Fail-closed: a missed face is a privacy leak.
+**Found during M3.** The first version sized the box from face-keypoint spread only, and a visual
+check showed the head's edge left visible. Sizing from torso length, plus 4 px padding, fixed it.
+A regression test now asserts full coverage of every rendered head.
+**Open.** Box size on real proportions and real detector noise must be checked on mock-ED
+footage in M4.
+
+## ADR-015 Synthetic video is rendered from the true skeleton (fix to ADR-007)
+**Context.** Found while testing M3. The synthetic generator drew the video from the *observed*
+keypoints, so a simulated occlusion (displaced, low-confidence keypoint) moved the drawn body part.
+**Decision.** `generate_pose_with_truth` returns the true motion (including tremor) and the
+observed keypoints (true + detector noise + occlusions). Video comes from the truth; pose files
+hold the observations.
+**Consequences.** More realistic pipeline tests: the pose stream sees detector-like noise that
+the video does not. The synthetic dataset was regenerated; its class counts changed because the
+random stream changed (synthetic only, no results affected).

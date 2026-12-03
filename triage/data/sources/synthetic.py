@@ -77,7 +77,21 @@ def _sample_param(name: str, cls: int, rng: np.random.Generator, difficulty: flo
 def generate_pose_sequence(
     cls: int, n_frames: int, fps: float, rng: np.random.Generator, difficulty: float = 0.5
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Return keypoints (T, 17, 3) in normalised image coords (x, y ∈ [0,1], y down) + params."""
+    """Return *observed* keypoints (T, 17, 3) in normalised image coords (x, y ∈ [0,1], y down) + params."""
+    observed, _, params = generate_pose_with_truth(cls, n_frames, fps, rng, difficulty)
+    return observed, params
+
+
+def generate_pose_with_truth(
+    cls: int, n_frames: int, fps: float, rng: np.random.Generator, difficulty: float = 0.5
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Return (observed, true, params), both (T, 17, 3).
+
+    ``true`` is the body as it actually moves (including tremor/sway, confidence 1); the video is
+    rendered from it. ``observed`` is what a pose detector would report: the true keypoints plus
+    localisation noise, with occasional occluded keypoints (low confidence, displaced). Keeping
+    them apart matters: a keypoint the detector misses must not move the person in the video.
+    """
     scen = _SCENARIOS[int(rng.choice(4, p=_SCENARIO_P[cls]))]
     hz = max(0.3, _sample_param("gait_hz", cls, rng, difficulty))
     speed = max(0.0, _sample_param("speed", cls, rng, difficulty))
@@ -140,8 +154,11 @@ def generate_pose_sequence(
              s[:, None] * rel[..., 0] + c[:, None] * rel[..., 1]], axis=-1,
         )  # fmt: skip
 
-    # observation noise, jitter proportional to instability, occasional occlusion
-    kp += rng.normal(0, 0.003 + sway * 0.3, size=kp.shape)
+    # true motion: tremor / instability proportional to sway (visible in the video)
+    kp += rng.normal(0, sway * 0.3, size=kp.shape)
+    true = np.concatenate([kp, np.ones((n_frames, NUM_KEYPOINTS, 1))], axis=-1).astype(np.float32)
+    # observation: detector localisation noise and occasional occlusion (pose files only)
+    kp = kp + rng.normal(0, 0.003, size=kp.shape)
     conf = np.clip(rng.normal(0.9, 0.05, size=(n_frames, NUM_KEYPOINTS)), 0, 1)
     occl = rng.random((n_frames, NUM_KEYPOINTS)) < 0.03
     conf[occl] = rng.uniform(0, 0.3, size=int(occl.sum()))
@@ -149,7 +166,7 @@ def generate_pose_sequence(
     pose = np.concatenate([kp, conf[..., None]], axis=-1).astype(np.float32)
     params = {"scenario": scen, "gait_hz": hz, "speed": speed, "lean_deg": float(np.rad2deg(lean)),
               "sway": sway, "pallor": pallor}  # fmt: skip
-    return pose, params
+    return pose, true, params
 
 
 def render_frames(
@@ -213,12 +230,12 @@ def generate(cfg: SyntheticConfig, root: Path) -> pd.DataFrame:
         outcome = str(rng.choice(_OUTCOMES[cls]))
         for c in range(cfg.clips_per_patient):
             cid = f"{pid}_c{c}"
-            pose, params = generate_pose_sequence(cls, n_frames, cfg.fps, rng, cfg.difficulty)
+            pose, true_pose, params = generate_pose_with_truth(cls, n_frames, cfg.fps, rng, cfg.difficulty)
             pose_rel = f"pose/{cid}.npy"
             np.save(root / pose_rel, pose)
             video_rel: str | None = None
             if cfg.render_video:
-                frames = render_frames(pose, params["pallor"], cfg.frame_size, rng)
+                frames = render_frames(true_pose, params["pallor"], cfg.frame_size, rng)
                 video_rel = f"clips/{cid}.{cfg.video_format}"
                 if cfg.video_format == "npy":
                     np.save(root / video_rel, frames)

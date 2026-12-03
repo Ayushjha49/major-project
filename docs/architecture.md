@@ -8,7 +8,8 @@
    ▼
  segmentation/      MOG2 motion gate → YOLO person detection → ByteTrack IDs → 5 s clip per track
    ▼
- preprocess/        temporal sampling (8 frames for video, 15 fps for pose), resize 224², [0,1], optional face blur
+ preprocess/        sample frames (8 uniform/random-segment for video, 15 fps for pose); letterbox or person-crop
+                    to 224²; normalise → float32 T×C×H×W (numpy); face blur only for exported footage
    ▼
  pose/              YOLOv8n-pose → 17 COCO keypoints (x, y, conf) → bbox-normalised features
    ▼
@@ -41,7 +42,7 @@
 | `core` | — | types, registry, config, paths, seeding | numpy, omegaconf |
 | `data` | source-specific files | manifest DataFrame → `Sample` | core |
 | `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
-| `preprocess` | raw frames (H×W×3 uint8) | tensor T×C×H×W float | core |
+| `preprocess` | raw frames (T×H×W×3 uint8), fps, optional person box / pose | float32 numpy T×C×H×W; frame indices (samplers); de-identified frames | core |
 | `pose` | raw frames | keypoints (T×17×3) | core |
 | `models` | `Sample` batch | logits (B×3) (+ aux logits) | core, torch |
 | `losses` | logits, targets | scalar loss | torch |
@@ -51,6 +52,9 @@
 | `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
 | `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
 | `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
+
+Frame samplers are built by `preprocess` and injected into `data.ClipDataset`; `data` never
+imports `preprocess` (ADR-011).
 
 Rule: a module may depend only on modules above it in this table, and only through the types in
 `triage/core/types.py`. Components are chosen from config through `Registry` objects, so they can

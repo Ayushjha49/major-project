@@ -1,0 +1,18 @@
+# Frame preparation (triage.preprocess). See docs/modules/preprocess.md.
+video:
+  sampler: {name: uniform, num_frames: 8}          # val / test / inference (deterministic)
+  train_sampler: {name: random_segment, num_frames: 8}
+  transform:
+    size: 224
+    resize_mode: letterbox     # person_crop once boxes exist (M4); center_crop can cut patients off
+    fallback_mode: letterbox
+    pad_value: 0
+    crop_margin: 0.15
+    norm_preset: unit          # proposal: [0,1]. M5 replaces this with the checkpoint's own mean/std
+    face_blur: false           # model input stays raw (pallor/cyanosis cues); exports are blurred
+pose:
+  sampler: {name: fixed_rate, target_fps: 15}
+export:                        # anything leaving secure storage (dashboard history, reports, figures)
+  face_blur: true
+  blur_method: gaussian        # gaussian | pixelate | solid (strongest)
+  on_missing: blur_frame

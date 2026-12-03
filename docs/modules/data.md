@@ -6,7 +6,7 @@
 | `labels.py` | `map_outcome`, `apply_label_map` (config-driven EMR outcome → class) |
 | `splits.py` | `stratified_group_split`, `temporal_split`, `group_kfold`, `make_split`, `check_leakage`, `split_summary` |
 | `video_io.py` | `read_frames(path, indices)`, `video_info`, `write_video` (mp4 via OpenCV, or lossless `.npy`) |
-| `datasets.py` | `ClipDataset` (manifest split → `Sample`), `uniform_indices` |
+| `datasets.py` | `ClipDataset` (manifest split → `Sample`). Frame sampler and transforms are injected (built by `triage.preprocess`); no sampler = all frames |
 | `sources/` | Adapters registered in `SOURCES`; `synthetic.py` is implemented, `pahs.py` comes once the data exists |
 
 ## Splitting algorithms
@@ -21,7 +21,9 @@
   ranges do not overlap.
 
 ## Synthetic source (pipeline testing only)
-`sources/synthetic.py` generates stick-figure patients with class-dependent gait frequency,
+`sources/synthetic.py` generates stick-figure patients. The video is rendered from the *true*
+skeleton and the pose files hold *observed* keypoints (true + detector noise + occlusions;
+`generate_pose_with_truth`, ADR-015). Patients have class-dependent gait frequency,
 speed, trunk lean, sway, scenario (walking / assisted / lying / collapse) and head colour
 (a pallor proxy). `difficulty ∈ [0,1]` pulls the class means together so the task is learnable
 but not trivial. It also simulates a noisy nurse label (59 % accuracy, errors mostly to

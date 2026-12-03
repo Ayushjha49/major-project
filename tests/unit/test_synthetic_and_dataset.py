@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from triage.data.datasets import ClipDataset, uniform_indices
+from triage.data.datasets import ClipDataset
 from triage.data.schema import validate_manifest
 from triage.data.sources import SOURCES
 from triage.data.sources.synthetic import SyntheticConfig, generate, generate_pose_sequence
@@ -22,6 +22,17 @@ def test_pose_sequence_shape_and_range(rng):
     assert pose.shape == (30, 17, 3) and pose.dtype == np.float32
     assert np.all((pose[..., 2] >= 0) & (pose[..., 2] <= 1))
     assert params["scenario"] in {"walking", "assisted", "lying", "collapsed"}
+
+
+def test_observed_pose_is_noisy_copy_of_truth(rng):
+    from triage.data.sources.synthetic import generate_pose_with_truth
+
+    obs, true, _ = generate_pose_with_truth(1, 40, 10, rng)
+    assert true.shape == obs.shape and (true[..., 2] == 1).all()
+    visible = obs[..., 2] >= 0.3
+    err = np.linalg.norm(obs[..., :2] - true[..., :2], axis=-1)
+    assert err[visible].mean() < 0.01  # small localisation noise where the detector "sees"
+    assert (~visible).any()  # some occlusions happen
 
 
 def test_classes_differ_in_expected_direction():
@@ -55,22 +66,19 @@ def test_registry_build_manifest_caches(tmp_path):
     assert df1.clip_id.tolist() == df2.clip_id.tolist()
 
 
-def test_uniform_indices():
-    assert uniform_indices(80, 8).tolist() == [5, 15, 25, 35, 45, 55, 65, 75]
-    assert len(uniform_indices(3, 8)) == 8 and uniform_indices(3, 8).max() == 2
-    with pytest.raises(ValueError):
-        uniform_indices(0, 8)
-
-
 def test_clip_dataset(synth):
     root, df = synth
     df = stratified_group_split(df)
-    ds = ClipDataset(df, root, split="train", frame_sampler=lambda n: uniform_indices(n, 4))
+    from triage.preprocess.temporal import UniformSampler
+
+    ds = ClipDataset(df, root, split="train", frame_sampler=UniformSampler(4))
     s = ds[0]
     assert s.video.shape == (4, 64, 64, 3) and s.video.dtype == np.uint8
     assert s.pose.shape == (20, 17, 3)
     assert s.label in (0, 1, 2) and s.meta["source"] == "synthetic"
     assert ds.class_counts().sum() == len(ds)
+    all_frames = ClipDataset(df, root, split="train", load_pose=False)[0]
+    assert all_frames.video.shape[0] == 20  # no sampler -> every frame (2 s x 10 fps)
     pose_only = ClipDataset(df, root, load_video=False, pose_transform=lambda p: p[:, :, :2])
     assert pose_only[0].video is None and pose_only[0].pose.shape[-1] == 2
 
