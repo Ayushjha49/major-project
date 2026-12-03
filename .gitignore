@@ -1,0 +1,27 @@
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Research data never enters git (privacy + size). Folder layout kept via .gitkeep.
+data/**
+!data/**/
+!data/README.md
+!data/**/.gitkeep
+outputs/**
+!outputs/.gitkeep
+weights/
+*.pt
+*.pth
+*.onnx
+node_modules/
+dashboard/dist/
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.pdf
+.DS_Store

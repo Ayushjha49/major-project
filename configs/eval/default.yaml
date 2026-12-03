@@ -1,0 +1,12 @@
+# Evaluation settings (triage.evaluation.report.EvalConfig)
+tau_red: null              # filled from calibration (chosen on VALIDATION for target RED sensitivity)
+target_red_sensitivity: 0.85
+n_bootstrap: 1000
+alpha: 0.05
+ece_bins: 15
+min_subgroup_n: 30
+red_patient_gate: 300
+targets: {macro_auc: 0.80, red_sensitivity: 0.85, ece: 0.05}
+fixed_specificity: 0.80
+fixed_alert_rate: 0.10
+seed: 0

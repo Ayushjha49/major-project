@@ -1,0 +1,4 @@
+defaults:
+  - data: synthetic
+  - model: pose_mlp
+seed: 7

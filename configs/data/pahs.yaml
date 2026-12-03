@@ -1,0 +1,17 @@
+# Real ED data from PAHS. Placeholder until the dataset is delivered: adjust the adapter
+# (triage/data/sources/pahs.py) and the keys below to the actual export format.
+source: pahs
+root: data/pahs/processed
+build:
+  recordings_dir: data/pahs/raw/recordings     # NAS export
+  emr_export: data/pahs/raw/emr_outcomes.csv   # outcome + nurse triage per encounter
+split:
+  strategy: temporal                # primary: leakage-safe and deployment-like (ADR-006)
+  fracs: [0.70, 0.15, 0.15]
+label_map:                          # EMR disposition → class (verify against the real vocabulary)
+  icu: RED
+  hdu: RED
+  death: RED
+  ward: YELLOW
+  admitted: YELLOW
+  discharge: GREEN

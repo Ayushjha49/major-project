@@ -1,0 +1,9 @@
+# Campus-recorded mock ED clips (students simulating presentations). NOT research data.
+source: mock_ed
+root: data/mock_ed/processed
+build:
+  annotations_csv: data/mock_ed/raw/annotations.csv   # exported from CVAT (scripts/annotate_cvat_import.py)
+split:
+  strategy: stratified_group
+  fracs: [0.70, 0.15, 0.15]
+label_map: null
