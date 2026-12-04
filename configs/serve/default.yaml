@@ -6,3 +6,4 @@ overdue_check_s: 30       # timer for re-score-overdue checks (a tenth of the 5 
 ws_queue: 256             # messages buffered per WebSocket client; a slower client gets a "gap" and re-reads REST
 max_page: 500             # largest page of /events, /alerts, /predictions (bounded responses, bounded memory)
 realtime_replay: false    # pace a recording at its fps (live cameras are paced by the camera)
+dashboard_dir: dashboard/dist  # built M12 dashboard, served at /ui/ (same origin: no CORS). Skipped if not built

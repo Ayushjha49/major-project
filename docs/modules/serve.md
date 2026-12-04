@@ -41,7 +41,7 @@ curl -X POST localhost:8000/alerts/<id>/ack -H 'content-type: application/json' 
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | session, model (τ, T, τ stable, train sources), pipeline and timer state, pending count, last `seq`, peak RSS |
-| GET | `/queue` | tracked patients, highest latest p_RED first, with `overdue` |
+| GET | `/queue` | tracked patients, highest latest p_RED first, with `overdue`, `suggested` (class at τ, ADR-051) and calibrated `probs` |
 | GET | `/alerts?status=pending\|confirmed\|dismissed` | alert cards from **all sessions** with their `session_id` |
 | GET | `/alerts/{id}` | one card and all its events |
 | POST | `/alerts/{id}/ack` | body `{nurse_id, decision: confirm\|dismiss, note?, nurse_category?}` → 200; 404 unknown; **409 already decided**; 422 no nurse id / invalid |
@@ -50,10 +50,12 @@ curl -X POST localhost:8000/alerts/<id>/ack -H 'content-type: application/json' 
 | GET | `/sessions` | each server start: model, git revision, settings, watermark |
 | GET | `/audit/verify` | `{ok, checked, first_bad_seq, last_hash}` |
 | WS | `/ws` | `hello` (`last_seq`, pending cards), then `{"type": "event", seq, event, alert, watermark}` per event; `{"type": "gap", after_seq}` if the client fell behind |
+| GET | `/ui/` | the built M12 dashboard (`dashboard_dir` in the serve config); `/` redirects there (ADR-050, `docs/modules/dashboard.md`) |
 
 Lists are `{"watermark", "items"}`. Objects carry `watermark`. For non-PAHS data the watermark is
 `PIPELINE TEST — NOT RESEARCH RESULTS`, as everywhere else (ADR-004). The OpenAPI schema at `/docs` is
-what the M12 dashboard will be typed against.
+what the M12 dashboard reads, but responses are untyped dictionaries, so the fields the dashboard
+reads are listed in `dashboard/src/api/contract.json` and checked on both sides (ADR-050).
 
 ## Design
 
@@ -108,7 +110,7 @@ lock for the queue, never both in the other order (no lock-order inversion). Fas
 endpoints in its thread pool. The WebSocket handler runs a sender task and a receiver task, so a
 closed client is noticed even when no event arrives.
 
-## Tests (`tests/unit/test_serve.py`, 10)
+## Tests (`tests/unit/test_serve.py`, 12: 10 from M11, 2 dashboard tests from M12)
 
 **M11 gate** (`test_gate_live_scene_over_websocket_rest_and_audit_log`). The M10 deterioration scene runs
 behind the server on the pipeline thread, with threaded scoring and a 0.1 s overdue timer. A WebSocket

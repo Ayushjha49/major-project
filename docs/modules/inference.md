@@ -64,7 +64,7 @@ uv run python scripts/benchmark_latency.py --demo
    patients (ADR-046).
 
 `Prediction.meta` holds the camera, stream times, `reason` (entry / rescore), flags, `stage_ms`, logits,
-T, τ stability, the suggested class, `pose_detected_frac`, `pose_rate_hz`, and the sampled frame indices with
+T, τ stability, the suggested class (the evaluation's rule at τ, not the argmax; ADR-051, fixed in M12), `pose_detected_frac`, `pose_rate_hz`, and the sampled frame indices with
 `video_geometry` (where camera-frame pixels land in the model input: `resize_geometry`, needed for exact
 face blur on explanation sheets, ADR-038).
 

@@ -36,6 +36,7 @@ class ScorePoint:
     clip_id: str
     reason: str  # "entry" | "rescore"
     flags: tuple[str, ...] = ()
+    suggested: str = ""  # the engine's class at τ (evaluation rule, ADR-051); shown, never acted on
 
 
 @dataclass
@@ -78,6 +79,11 @@ class TrackState:
             "scores": len(self.points),
             "p_red": p.p_red,
             "flag": p.flag,
+            "suggested": p.suggested,
+            "probs": {"GREEN": p.probs[0], "YELLOW": p.probs[1], "RED": p.probs[2]},
+            "clip_id": p.clip_id,
+            "reason": p.reason,
+            "quality_flags": list(p.flags),
             "overdue": self.overdue,
         }
 
@@ -126,6 +132,7 @@ class Rescorer:
                 pred.clip_id,
                 str(m.get("reason", "entry")),
                 tuple(m.get("flags", ())),
+                str(m.get("suggested", "")),
             )  # fmt: skip
         )
         st.overdue = False

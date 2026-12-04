@@ -18,8 +18,9 @@ import pytest
 
 from triage.calibration import fit_calibration
 from triage.capture import ArraySource
-from triage.core.types import AlertStatus, ClipSegment, Prediction, TriageEvent
+from triage.core.types import CLASS_NAMES, AlertStatus, ClipSegment, Prediction, TriageEvent
 from triage.data.video_io import write_video
+from triage.evaluation.metrics import predict_labels
 from triage.inference import (
     AlertConfig,
     AlertManager,
@@ -33,6 +34,7 @@ from triage.inference import (
     check_deployment,
     load_bundle,
 )
+from triage.inference.engine import suggested_class
 from triage.inference.latency import summarise
 from triage.inference.synthetic import (
     BlobSkeletonBackend,
@@ -125,6 +127,22 @@ def test_engine_prediction_fields_and_target_box_handover(bundle, tmp_path):
             and p.meta["pose_detected_frac"] == 1.0
         )
         assert p.meta["pose_rate_hz"] == pytest.approx(10.0) and p.meta["flags"] == []
+        assert p.meta["suggested"] == suggested_class(p.calibrated_probs, p.tau)
+    assert on_patient.meta["suggested"] == "RED" and on_bystander.meta["suggested"] != "RED"
+
+
+def test_suggested_class_is_the_evaluation_rule_not_the_argmax():
+    """ADR-051: the class a nurse sees is the validated operating point. Each case is one where the argmax
+    and the rule disagree; the rule must match ``evaluation.predict_labels`` exactly."""
+    cases = [
+        ([0.10, 0.20, 0.70], 0.80, "YELLOW"),  # argmax RED, but p_RED < τ: not flagged, so not shown as RED
+        ([0.50, 0.20, 0.30], 0.25, "RED"),  # argmax GREEN, but p_RED ≥ τ: flagged, so shown as RED
+    ]
+    for probs, tau, want in cases:
+        p = np.array(probs)
+        assert suggested_class(p, tau) == want
+        assert want == CLASS_NAMES[int(predict_labels(p[None], tau)[0])]
+        assert CLASS_NAMES[int(np.argmax(p))] != want
 
 
 def test_engine_without_tracked_box_falls_back_and_flags(bundle, tmp_path):
