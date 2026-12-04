@@ -33,10 +33,23 @@ NOSE, LEYE, REYE, LEAR, REAR = 0, 1, 2, 3, 4
 LSHO, RSHO, LELB, RELB, LWRI, RWRI = 5, 6, 7, 8, 9, 10
 LHIP, RHIP, LKNE, RKNE, LANK, RANK = 11, 12, 13, 14, 15, 16
 SKELETON_EDGES: tuple[tuple[int, int], ...] = (
-    (LSHO, RSHO), (LSHO, LELB), (LELB, LWRI), (RSHO, RELB), (RELB, RWRI),
-    (LSHO, LHIP), (RSHO, RHIP), (LHIP, RHIP), (LHIP, LKNE), (LKNE, LANK),
-    (RHIP, RKNE), (RKNE, RANK), (NOSE, LEYE), (NOSE, REYE), (LEYE, LEAR), (REYE, REAR),
-)  # fmt: skip
+    (LSHO, RSHO),
+    (LSHO, LELB),
+    (LELB, LWRI),
+    (RSHO, RELB),
+    (RELB, RWRI),
+    (LSHO, LHIP),
+    (RSHO, RHIP),
+    (LHIP, RHIP),
+    (LHIP, LKNE),
+    (LKNE, LANK),
+    (RHIP, RKNE),
+    (RKNE, RANK),
+    (NOSE, LEYE),
+    (NOSE, REYE),
+    (LEYE, LEAR),
+    (REYE, REAR),
+)
 
 # Per class: (mean, sd) of each motion parameter. Index = class (GREEN, YELLOW, RED).
 _PARAMS = {
@@ -150,9 +163,12 @@ def generate_pose_with_truth(
         c, s = np.cos(angle), np.sin(angle)
         rel = kp - feet[:, None, :]
         kp = feet[:, None, :] + np.stack(
-            [c[:, None] * rel[..., 0] - s[:, None] * rel[..., 1],
-             s[:, None] * rel[..., 0] + c[:, None] * rel[..., 1]], axis=-1,
-        )  # fmt: skip
+            [
+                c[:, None] * rel[..., 0] - s[:, None] * rel[..., 1],
+                s[:, None] * rel[..., 0] + c[:, None] * rel[..., 1],
+            ],
+            axis=-1,
+        )
 
     # true motion: tremor / instability proportional to sway (visible in the video)
     kp += rng.normal(0, sway * 0.3, size=kp.shape)
@@ -164,8 +180,14 @@ def generate_pose_with_truth(
     conf[occl] = rng.uniform(0, 0.3, size=int(occl.sum()))
     kp[occl] += rng.normal(0, 0.03, size=(int(occl.sum()), 2))
     pose = np.concatenate([kp, conf[..., None]], axis=-1).astype(np.float32)
-    params = {"scenario": scen, "gait_hz": hz, "speed": speed, "lean_deg": float(np.rad2deg(lean)),
-              "sway": sway, "pallor": pallor}  # fmt: skip
+    params = {
+        "scenario": scen,
+        "gait_hz": hz,
+        "speed": speed,
+        "lean_deg": float(np.rad2deg(lean)),
+        "sway": sway,
+        "pallor": pallor,
+    }
     return pose, true, params
 
 
@@ -180,8 +202,13 @@ def render_frames(
     bg = np.full((H, W, 3), rng.integers(90, 140), np.uint8)
     for _ in range(3):  # static clutter (furniture, door frame)
         x1, y1 = int(rng.integers(0, W)), int(rng.integers(0, H))
-        cv2.rectangle(bg, (x1, y1), (x1 + int(rng.integers(10, 60)), y1 + int(rng.integers(10, 60))),
-                      tuple(int(v) for v in rng.integers(40, 200, 3)), -1)  # fmt: skip
+        cv2.rectangle(
+            bg,
+            (x1, y1),
+            (x1 + int(rng.integers(10, 60)), y1 + int(rng.integers(10, 60))),
+            tuple(int(v) for v in rng.integers(40, 200, 3)),
+            -1,
+        )
     normal_skin = np.array([200, 160, 130])
     pale_blue = np.array([190, 195, 215])
     skin = tuple(int(v) for v in (1 - pallor) * normal_skin + pallor * pale_blue)
@@ -243,15 +270,26 @@ def generate(cfg: SyntheticConfig, root: Path) -> pd.DataFrame:
                     from triage.data.video_io import write_video
 
                     write_video(root / video_rel, frames, cfg.fps)
-            rows.append({
-                "clip_id": cid, "patient_id": pid, "source": DataSource.SYNTHETIC.value,
-                "video_path": video_rel, "pose_path": pose_rel,
-                "t_start": c * cfg.duration_s * 60.0, "t_end": c * cfg.duration_s * 60.0 + cfg.duration_s,
-                "fps": cfg.fps, "camera": "overhead" if params["scenario"] == "lying" else "entry",
-                "arrival_ts": arrival + timedelta(minutes=5 * c), "label": CLASS_NAMES[cls],
-                "outcome_raw": outcome, "nurse_triage": nurse, "age": round(age),
-                "sex": sex, "activity_tag": params["scenario"],
-            })  # fmt: skip
+            rows.append(
+                {
+                    "clip_id": cid,
+                    "patient_id": pid,
+                    "source": DataSource.SYNTHETIC.value,
+                    "video_path": video_rel,
+                    "pose_path": pose_rel,
+                    "t_start": c * cfg.duration_s * 60.0,
+                    "t_end": c * cfg.duration_s * 60.0 + cfg.duration_s,
+                    "fps": cfg.fps,
+                    "camera": "overhead" if params["scenario"] == "lying" else "entry",
+                    "arrival_ts": arrival + timedelta(minutes=5 * c),
+                    "label": CLASS_NAMES[cls],
+                    "outcome_raw": outcome,
+                    "nurse_triage": nurse,
+                    "age": round(age),
+                    "sex": sex,
+                    "activity_tag": params["scenario"],
+                }
+            )
     from triage.data.schema import normalise_manifest
 
     return normalise_manifest(pd.DataFrame(rows))
@@ -276,4 +314,33 @@ def build_manifest(root: str | Path, **kwargs: Any) -> pd.DataFrame:
     from triage.data.schema import write_manifest
 
     write_manifest(df, manifest_path)
+    return df
+
+
+def prepare(data_cfg: Any, regenerate: bool = False, root: Path | None = None) -> pd.DataFrame:
+    """Generate (or reuse) the synthetic dataset, assign splits, check leakage, write the manifest.
+
+    ``data_cfg`` is ``configs/data/synthetic.yaml`` (dict or OmegaConf). Used by
+    ``scripts/make_synthetic.py`` and the smoke pipeline. PIPELINE TESTING ONLY.
+    """
+    from triage.core.paths import PROJECT_ROOT
+    from triage.core.registry import _to_dict
+    from triage.data.schema import write_manifest
+    from triage.data.splits import check_leakage, make_split
+
+    d = dict(_to_dict(data_cfg))
+    root = Path(root) if root is not None else PROJECT_ROOT / str(d["root"])
+    build = dict(_to_dict(d.get("build") or {}))
+    df = build_manifest(root, regenerate=regenerate, **build)
+    split = dict(_to_dict(d.get("split") or {}))
+    df = make_split(
+        df,
+        str(split.get("strategy", "stratified_group")),
+        tuple(split.get("fracs", (0.70, 0.15, 0.15))),
+        seed=int(build.get("seed", 0)),
+    )
+    problems = check_leakage(df)
+    if problems:
+        raise ValueError(f"leakage check failed: {problems}")
+    write_manifest(df, root / "manifest.csv")
     return df

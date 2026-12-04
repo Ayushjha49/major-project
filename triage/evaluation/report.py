@@ -243,9 +243,17 @@ def evaluate(
     m["bootstrap_ci"] = ci
 
     # Targets (proposal): macro AUC > 0.80, RED sensitivity >= 0.85, ECE < 0.05
+    # RED sensitivity: the percentile bootstrap collapses when there are few RED patients (3 of 3
+    # detected in every resample gives [1, 1]). Its target status uses the wider of the bootstrap and
+    # the Wilson interval, so "met (whole CI)" cannot come from a degenerate bootstrap.
     targets = {}
     for key, thr in cfg.targets.items():
-        c = ci.get(key, {"point": float("nan"), "lo": float("nan"), "hi": float("nan")})
+        c: dict[str, Any] = dict(ci.get(key, {"point": float("nan"), "lo": float("nan"), "hi": float("nan")}))
+        c["ci_method"] = "patient bootstrap"
+        if key == "red_sensitivity" and "red_sensitivity_wilson" in m:
+            w = m["red_sensitivity_wilson"]
+            c["lo"], c["hi"] = min(c["lo"], w["lo"]), max(c["hi"], w["hi"])
+            c["ci_method"] = "wider of patient bootstrap and Wilson"
         targets[key] = {
             "target": thr,
             **c,
@@ -356,18 +364,25 @@ def compare_models(
     meta: pd.DataFrame | None = None,
     reference: str | None = None,
     cfg: EvalConfig | None = None,
+    taus: dict[str, float | None] | None = None,
 ) -> pd.DataFrame:
-    """Baseline comparison table on the same test clips, with literature rows appended (context only)."""
+    """Baseline comparison table on the same test clips, with literature rows appended (context only).
+
+    ``taus``: each model's own RED threshold (chosen on *its* validation predictions); models not
+    listed use ``cfg.tau_red``. Threshold-based columns (RED sensitivity / specificity) are at that
+    model's τ; AUC and the DeLong / paired-bootstrap comparisons are threshold-free."""
     cfg = cfg or EvalConfig()
+    taus = taus or {}
     y = np.asarray(y_true, int)
     groups = meta["patient_id"].to_numpy() if meta is not None and "patient_id" in meta else None
     reference = reference or next(iter(model_probs))
-    fn = _core_fn(cfg.tau_red, cfg.ece_bins)
+    fn_auc = _core_fn(cfg.tau_red, cfg.ece_bins)  # threshold-free keys only (paired AUC difference)
     rows = []
     for name, probs in model_probs.items():
         _, p = check_inputs(y, probs)
-        ci = bootstrap_ci(fn, y, p, groups, cfg.n_bootstrap, cfg.alpha, cfg.seed)
-        row: dict[str, Any] = {"model": name, "cohort": "same test set"}
+        tau = taus.get(name, cfg.tau_red)
+        ci = bootstrap_ci(_core_fn(tau, cfg.ece_bins), y, p, groups, cfg.n_bootstrap, cfg.alpha, cfg.seed)
+        row: dict[str, Any] = {"model": name, "cohort": "same test set", "tau_red": tau}
         for k in ("macro_auc", "red_sensitivity", "red_specificity", "ece"):
             row[k] = ci[k]["point"]
             row[f"{k}_ci"] = f"[{ci[k]['lo']:.3f}, {ci[k]['hi']:.3f}]"
@@ -378,7 +393,7 @@ def compare_models(
                 "p_value"
             ]
             row["macro_auc_diff_vs_ref"] = paired_bootstrap_diff(
-                fn,
+                fn_auc,
                 "macro_auc",
                 y,
                 np.asarray(model_probs[reference]),
@@ -474,12 +489,14 @@ def _summary_lines(m: dict[str, Any]) -> list[str]:
         v = ci[k]
         return f"{_fmt(v['point'])} (95% CI {_fmt(v['lo'])}–{_fmt(v['hi'])})"
 
+    w = m.get("red_sensitivity_wilson")
+    wilson = f", Wilson CI {_fmt(w['lo'])}–{_fmt(w['hi'])} ({w['k']}/{w['n']} RED)" if w else ""
     return [
         f"- Clips: {m['n_clips']}, patients: {m['n_patients']}, class counts: {m['class_counts']}",
         f"- Decision rule: {m['decision_rule']}",
         f"- Macro AUC (OvR): {c('macro_auc')}",
         f"- RED-vs-rest AUC: {c('auc.RED')}",
-        f"- RED sensitivity: {c('red_sensitivity')}; specificity: {c('red_specificity')}",
+        f"- RED sensitivity: {c('red_sensitivity')}{wilson}; specificity: {c('red_specificity')}",
         f"- Under-triage rate: {c('under_triage_rate')}; over-triage rate: {c('over_triage_rate')}",
         f"- ECE (top-label, {m['calibration']['n_bins']} bins): {c('ece')}; "
         f"Brier: {_fmt(m['calibration']['brier'])}",

@@ -198,3 +198,43 @@ ends with the same weights as an uninterrupted one. (ADR-034)
 No research results. On synthetic data the pipeline runs end to end, writes watermarked run
 folders, and the model can memorise 16 clips, which only shows the training loop works.
 Performance on patients is not yet measured.
+
+## M7 — End-to-end synthetic run (`make smoke`)
+**Q: What does `make smoke` prove, and what does it not prove?**
+It proves that one command takes data through training, validation-only calibration and a single
+test evaluation to a complete, watermarked report, for five model types, in about two minutes on
+a laptop. Run twice, it gives identical numbers. It proves nothing about clinical performance:
+the data is synthetic, the test set has 3 RED clips, and the reference model is a tiny random
+network. The report says so on every page.
+
+**Q: How do you enforce that the test set is used only once?**
+Each run folder gets a ledger file the first time its test split is evaluated. A second attempt
+fails with an error. Forcing it is possible, but it is recorded and printed in the report, so a
+reader can see any repeated look at the test set. Research mode refuses non-PAHS data before
+writing the ledger, so a refused call does not use up the evaluation. (ADR-035)
+
+**Q: Why is there a tiny random TimeSformer in the smoke run instead of the real one?**
+The real one is 121 M parameters and too slow on a CPU for a check we run often. The tiny model
+uses exactly the same classes and code paths (video loading, frame sampling, divided attention,
+fusion with pose, auxiliary pose head, phased freezing). Its scores are meaningless and are never
+reported as a model. The real TimeSformer was run through all three phases separately (M6).
+(ADR-036)
+
+**Q: Your report shows RED sensitivity 1.0 with a CI of [0.44, 1.0]. Why not the bootstrap CI?**
+With 3 RED cases all detected, every bootstrap resample also detects all of them, so the
+bootstrap interval is [1, 1]: it falsely suggests certainty. Our first smoke run printed "target
+met" for exactly that reason; we caught it and changed the rule. We now take the wider of the
+bootstrap and Wilson intervals. Wilson stays honest at 0 % and 100 %. With 3/3 the lower bound is
+0.44, so the target is "not confirmed". (ADR-036)
+
+**Q: The prevalence baseline has RED sensitivity 1.0. Is it a good model?**
+No. It gives every clip the same p_RED, so at its threshold it alerts on everyone: sensitivity 1,
+specificity 0, alert rate 100 %. That is why the summary table always shows specificity and alert
+rate next to sensitivity, and why the decision curve and alert burden are part of the protocol.
+
+**Q: Are models compared fairly?**
+All models are evaluated on the same test clips (enforced). Each model is used at its own
+threshold chosen on its own validation predictions, as it would be deployed. AUCs are compared
+with DeLong's test and a paired patient bootstrap. Literature numbers appear only as context
+rows. (ADR-036, ADR-010)
+

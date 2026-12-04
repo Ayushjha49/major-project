@@ -134,6 +134,27 @@ def _lr_lambda(total: int, warmup: int, kind: str) -> Any:
     return f
 
 
+@torch.no_grad()
+def predict_logits(
+    model: nn.Module, loader: DataLoader, device: torch.device, autocast: Any = None
+) -> Predictions:
+    """Raw logits for every clip in ``loader`` (model in eval mode). Used for validation during
+    training and for the final test evaluation (``triage.experiments``)."""
+    model.eval()
+    ids, logits, labels = [], [], []
+    for batch in loader:
+        batch = _to_device(batch, device)
+        with autocast() if autocast is not None else torch.autocast(device_type="cpu", enabled=False):
+            out = model(batch)
+        ids += batch.clip_ids
+        logits.append(out.logits.float().cpu())
+        if batch.labels is not None:
+            labels.append(batch.labels.cpu())
+    z = torch.cat(logits).numpy().astype(np.float64)
+    y = torch.cat(labels).numpy() if labels and len(labels) == len(logits) else None
+    return Predictions(ids, z, y)
+
+
 class Trainer:
     def __init__(
         self,
@@ -225,21 +246,8 @@ class Trainer:
                 parts_sum[k] = parts_sum.get(k, 0.0) + v * b
         return total / max(n, 1), {k: v / max(n, 1) for k, v in parts_sum.items()}
 
-    @torch.no_grad()
     def predict(self, loader: DataLoader) -> Predictions:
-        self.model.eval()
-        ids, logits, labels = [], [], []
-        for batch in loader:
-            batch = _to_device(batch, self.device)
-            with self._autocast():
-                out = self.model(batch)
-            ids += batch.clip_ids
-            logits.append(out.logits.float().cpu())
-            if batch.labels is not None:
-                labels.append(batch.labels.cpu())
-        z = torch.cat(logits).numpy().astype(np.float64)
-        y = torch.cat(labels).numpy() if labels and len(labels) == len(logits) else None
-        return Predictions(ids, z, y)
+        return predict_logits(self.model, loader, self.device, self._autocast)
 
     @torch.no_grad()
     def validate(self, loader: DataLoader) -> tuple[float, dict[str, float]]:

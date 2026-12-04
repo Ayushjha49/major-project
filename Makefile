@@ -22,5 +22,8 @@ typecheck:
 
 check: lint typecheck test
 
+smoke:  ## whole pipeline on synthetic data → outputs/smoke/<ts>/reports/SUMMARY.md (pipeline test)
+	uv run python scripts/smoke.py
+
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage

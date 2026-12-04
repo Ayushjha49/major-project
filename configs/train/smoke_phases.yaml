@@ -1,0 +1,19 @@
+# Two short phases for the smoke run: backbone frozen, then everything (exercises phase switching,
+# best-weight restore and per-phase optimisers). Not tuned; pipeline test only.
+phases:
+  - {name: frozen, epochs: 3, lr: 1.0e-3, head_lr: 3.0e-3, video_blocks: 0}
+  - {name: full,   epochs: 5, lr: 3.0e-4, head_lr: 1.0e-3, video_blocks: -1}
+batch_size: 16
+weight_decay: 0.01
+scheduler: cosine
+warmup_frac: 0.05
+grad_clip: 1.0
+grad_accum: 1
+amp: true
+device: cpu                   # reproducible and fast enough for tiny models
+num_workers: 0
+oversample: null
+allow_stacked_imbalance: false
+early_stopping: {monitor: macro_auc, patience: 4, min_delta: 0.0}
+deterministic: false
+max_steps_per_epoch: null

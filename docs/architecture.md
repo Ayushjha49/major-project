@@ -36,6 +36,9 @@
                                                                      │
                                        evaluation/ (on test only)  ◄─┘  → metrics.json, figures, report
 ```
+`experiments/` drives the last step: `evaluate_runs` evaluates each run's test split once
+(ledger, ADR-035). `make smoke` runs the whole research view on synthetic data in one command
+(`docs/modules/experiments.md`).
 
 ## 3. Module contracts
 | Module | Input | Output | Depends on |
@@ -49,6 +52,7 @@
 | `losses` | `ModelOutput`, targets | `LossOutput` (total + logged parts) | core, torch |
 | `training` | config, manifest (train + val only), model, loss | run folder: checkpoints, history, validation logits, `run.json`; never loads test | core, data, preprocess, pose, models, losses, evaluation (metrics), calibration |
 | `calibration` | validation logits, labels, split labels (must all be `val`) | `CalibrationResult`: temperature T, RED threshold τ (+ stability info), `calibration.json` | core, evaluation (no torch) |
+| `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; `make smoke` runs data → training → calibration → evaluation in one command | core, data, training, calibration, evaluation, models, pose |
 | `xai` | model, clip | heatmaps | models |
 | `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
 | `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |

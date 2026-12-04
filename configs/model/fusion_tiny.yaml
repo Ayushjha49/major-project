@@ -1,0 +1,14 @@
+# PIPELINE TEST ONLY: a tiny, randomly initialised TimeSformer + pose fusion model. It runs every
+# code path of the proposal's model (video sampling and resizing from the input spec, divided
+# space-time attention, fusion, pose aux head, composite loss, phased freezing) in seconds on a
+# CPU. It is not a baseline and has no pretrained weights; never report it as a model.
+name: fusion_net
+backbone:
+  name: timesformer
+  pretrained: null
+  config: {image_size: 64, patch_size: 16, num_frames: 4, hidden_size: 64, num_hidden_layers: 2,
+           num_attention_heads: 2, intermediate_size: 128}
+pose_encoder: {hidden_dim: 64, out_dim: 32, temporal: pool, use_velocity: true, dropout: 0.1}
+head: {hidden: 64, dropout: 0.1, prior: null}
+aux_pose_head: true
+pose_input: {num_frames: 75, min_conf: 0.3, max_gap: 5}

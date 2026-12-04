@@ -16,6 +16,9 @@ RED / YELLOW / GREEN acuity probability before vital signs are measured.
 make install      # uv creates .venv with Python 3.11 and installs all extras
 make test         # unit + integration tests
 make check        # lint + typecheck + tests
+make smoke        # whole pipeline on synthetic data → outputs/smoke/<ts>/reports/SUMMARY.md (~2 min)
+uv run python scripts/train.py smoke_synthetic                          # one training run
+uv run python scripts/evaluate.py mymodel=outputs/runs/<exp>/<ts> --out outputs/eval/x   # test split, once
 ```
 Pose extraction needs the YOLOv8n-pose weights in `weights/yolov8n-pose.pt` (not in git; get
 them from the Ultralytics assets release and check the SHA-256 in `configs/pose/yolov8n.yaml`).

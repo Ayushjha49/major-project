@@ -8,13 +8,17 @@ reproducible.
 1. **Test set touched once.** Model selection, early stopping, temperature scaling and the RED
    threshold τ all use the **validation** split. The test split is used only for the final report.
    Enforced in code since M6: training loads only train and val, and `fit_calibration` raises
-   `SplitError` on any non-validation row (`docs/modules/calibration.md`).
+   `SplitError` on any non-validation row (`docs/modules/calibration.md`). Since M7 each run has
+   a test-access ledger: a second test evaluation raises `TestReuseError`, and a forced one is
+   recorded and shown in the report (ADR-035).
 2. **Patient-level everything.** Splits are by patient (ADR-006), and CIs come from a
    patient-level (cluster) bootstrap.
 3. **Provenance guard.** Only `source = pahs` data gives research results; anything else is
    watermarked `PIPELINE TEST — NOT RESEARCH RESULTS` (ADR-004).
 4. **Pre-specified targets** (from the proposal): macro AUC > 0.80, RED sensitivity ≥ 0.85,
    ECE < 0.05. They are reported as *met (whole CI)*, *point estimate only*, or *not met*.
+   For RED sensitivity the CI is the wider of the patient bootstrap and the Wilson interval,
+   because the percentile bootstrap collapses to [1, 1] when every RED case is detected (ADR-036).
 5. **Data-sufficiency gate.** The primary targets apply only if ≥ 300 RED patients were captured.
    Otherwise the project reports baseline / protocol-validation results with CIs.
 
@@ -43,6 +47,8 @@ is the wrong trade-off for triage.
 * **DeLong test** for correlated AUCs on the same patients (model vs baseline, model vs nurse,
   RED-vs-rest).
 * **Paired bootstrap** of the macro-AUC difference (the same resamples for both models).
+* **Model comparisons** use the same test clips for all models (enforced), and each model's
+  operating-point metrics use its **own** validation τ (ADR-036).
 
 ## 5. Baselines
 | Baseline | Status |
@@ -56,6 +62,9 @@ is the wrong trade-off for triage.
 | Ip et al. 2024 (doi:10.1038/s41746-024-01375-3): video-only AUROC 0.693 [0.689–0.696], triage clinical data 0.678. Stanford ED, binary hospital-admission target | **context only**: different cohort, task and label; shown in a separate column, never as macro AUC (ADR-010) |
 | "Nurse triage ≈0.67" (proposal) | **uncited in proposal, not a nurse benchmark**; listed only so the report covers the proposal's numbers (ADR-010) |
 
-## 6. Outputs (per run)
-`outputs/runs/<experiment>/<timestamp>/eval/`: `metrics.json`, `predictions.csv`, `tables/*.csv`,
-`figures/*.png`, `report.md`, `report.html` (self-contained).
+## 6. Outputs
+`scripts/evaluate.py name=run_dir … --out DIR` (or `make smoke`) writes, per model,
+`DIR/<model>/`: `metrics.json`, `predictions.csv`, `tables/*.csv` (including
+`calibration_from_validation`, `model_comparison`, `test_access_ledger`), `figures/*.png`,
+`report.md`, `report.html` (self-contained); plus `DIR/model_comparison.csv` and
+`DIR/summary.json`. `--research` additionally requires every test clip to be PAHS data.
