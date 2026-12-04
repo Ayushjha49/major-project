@@ -94,7 +94,8 @@ A feature that cannot be computed (e.g. no ankles visible) is **NaN, not 0**: 0 
 ## Cache (`cache.py`)
 `extract_manifest` runs the backend over every clip and writes
 `data/<source>/pose_cache/<tag>/<clip_id>.npz` (keypoints, boxes, box_conf, frame_idx, fps,
-frame_hw), inside the source's own tree (sources never share a cache; not in git), plus
+frame_hw; `fps` is the **video's** rate: the keypoint rate is `keypoint_rate(fps, frame_idx)`, which
+`feature_table` uses since M10, ADR-043), inside the source's own tree (sources never share a cache; not in git), plus
 `extraction.json` with the backend description (weights hash, versions), the selection settings
 and the sampler. `tag` is a hash of those settings. If the folder exists with different
 settings, extraction stops with an error rather than mixing two extractions; matching files are

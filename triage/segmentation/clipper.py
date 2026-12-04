@@ -134,13 +134,18 @@ class ClipRecorder:
         history: dict[int, np.ndarray],
         buffer: FrameBuffer,
         reason: str = "entry",
+        clip_start: int | None = None,
     ) -> None:
         """Begin a clip for ``track_id`` whose first detection was at stream frame ``entry_frame``.
-        Writes the buffered frames from the clip start up to the newest buffered frame."""
+        Writes the buffered frames from the clip start up to the newest buffered frame.
+
+        ``clip_start``: first stream frame of the clip; default ``entry_frame - pre_roll`` (an arrival
+        clip). Re-score clips (``reason="rescore"``) start at the current frame and keep
+        ``entry_frame`` as the arrival moment."""
         if not len(buffer):
             raise ValueError("buffer is empty")
         flags: list[str] = []
-        want = entry_frame - self.pre_roll
+        want = entry_frame - self.pre_roll if clip_start is None else int(clip_start)
         oldest = int(buffer.oldest_index)  # type: ignore[arg-type]
         start = max(want, oldest)
         if start > max(want, 0):

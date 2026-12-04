@@ -1,10 +1,11 @@
 """Person detectors for tracking, chosen by name (``DETECTORS``).
 
 * ``yolo_pose`` (default): the YOLOv8n-pose backend from ``triage.pose``. One network gives the
-  boxes for tracking and the keypoints for pose (ADR-002), so live inference (M10) needs no second
-  model. Its confidence threshold is set **low** (``conf`` = the tracker's ``track_low_thresh``):
-  ByteTrack's second association step needs the low-score boxes, and the pose config's 0.25 would
-  silently remove them (ADR-041).
+  boxes for tracking and the keypoints for pose (ADR-002). Its confidence threshold is set **low**
+  (``conf`` = the tracker's ``track_low_thresh``): ByteTrack's second association step needs the
+  low-score boxes, and the pose config's 0.25 would silently remove them (ADR-041). Live inference
+  (M10) runs pose again on each clip with the *training* settings (confidence 0.25, 15 fps), not
+  these tracking detections, so the model sees the pose it was trained on (ADR-045).
 * ``motion_blobs``: MOG2 foreground blobs as "people". **Pipeline test only**: lets the whole
   segmentation path run on synthetic scenes without pretrained weights. It cannot tell a person from
   a moving trolley, merges people who touch, and its background model only learns on the frames
@@ -57,7 +58,7 @@ class YoloPoseDetector:
         cfg["batch"] = 1
         self.conf = conf
         self.backend = build_backend(cfg)
-        self.last_detections: list[Any] = []  # keypoints of the latest frame, for M10 (one model pass)
+        self.last_detections: list[Any] = []  # keypoints of the latest frame (not used for scoring)
 
     def __call__(self, image: np.ndarray, frame_index: int) -> tuple[np.ndarray, np.ndarray]:
         dets = self.backend.detect(image[None])[0]

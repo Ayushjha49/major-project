@@ -112,3 +112,22 @@ def config_hash(cfg: DictConfig) -> str:
 def save_config(cfg: DictConfig, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     OmegaConf.save(cfg, path, resolve=True)
+
+
+def load_group_config(
+    group: str, name: str = "default", overrides: Sequence[str] = (), config_dir: Path | None = None
+) -> dict[str, Any]:
+    """``configs/<group>/default.yaml``, then ``<name>.yaml`` merged on top (if not default), then dotted
+    ``overrides``. For runtime tools (segmentation, live inference) whose variants only change a few keys."""
+    config_dir = Path(config_dir) if config_dir else CONFIG_DIR
+    cfg: Any = OmegaConf.load(_group_file(config_dir, group, "default"))
+    if name != "default":
+        extra = OmegaConf.load(_group_file(config_dir, group, name))
+        assert isinstance(extra, DictConfig)
+        extra.pop("defaults_from", None)
+        cfg = OmegaConf.merge(cfg, extra)
+    if overrides:
+        cfg = OmegaConf.merge(cfg, OmegaConf.from_dotlist(list(overrides)))
+    out = OmegaConf.to_container(cfg, resolve=True)
+    assert isinstance(out, dict)
+    return {str(k): v for k, v in out.items()}

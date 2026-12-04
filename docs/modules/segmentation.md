@@ -64,6 +64,14 @@ every setting, the detector (with weights hash for YOLO), the tracker, git revis
 frames, frames processed, detector calls, arrivals, tracks that were not arrivals, clips, flagged
 clips, gate states (`warmup`, `motion`, `hold`, `tracks`, `closed`, `global_change`).
 
+## Re-score clips and the live callback (M10, ADR-044)
+With `rescore.every_s` set (default `null` = off; `scripts/live.py` sets 300 s), every arrived track
+that is matched in the current frame gets a new clip once `every_s` has passed since its previous clip
+started: `reason="rescore"`, no pre-roll, same `track_id` and `entry_frame`, clip id with the new start
+frame. `every_s` must be at least the clip length. `Segmenter.run(..., on_segment=fn)` passes each
+finished clip to `fn` at once (the live loop scores it), and still writes `segments.csv` at the end.
+`segmentation.json` counts `rescore_clips`.
+
 ## How each step works, and why
 
 ### Capture
@@ -174,4 +182,5 @@ manifest provenance guard (ADR-004).
 * Arrivals include anyone who walks in: relatives and staff too. The EMR linkage, or the nurse,
   decides which clip belongs to a patient.
 * Direction is not checked. Someone first seen in the doorway who walks out is still counted.
-* Per-frame latency of the whole path on the deployment machine is measured in M10.
+* Latency of the scoring path is measured in M10 (`docs/modules/inference.md`). The tracking path's own
+  per-frame cost on the deployment machine is not yet measured.

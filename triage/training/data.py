@@ -60,6 +60,27 @@ def pose_frame_hw(data_cfg: Any) -> tuple[int, int] | None:
     return None if hw is None else (int(hw[0]), int(hw[1]))
 
 
+def video_pipeline(
+    model: Any, preprocess_cfg: Any = None, *, train: bool = False, seed: int = 0
+) -> tuple[Any, VideoPreprocessor]:
+    """(frame sampler, video transform) for ``model``. Shared by training, evaluation and the live
+    inference engine, so a clip is prepared the same way everywhere (train/serve parity, ADR-045)."""
+    pre = dict(_to_dict(preprocess_cfg)) if preprocess_cfg is not None else DEFAULT_PREPROCESS
+    spec = model.input_spec
+    vcfg = dict(pre["video"])
+    sampler_cfg = dict(vcfg["train_sampler" if train else "sampler"]) | {"num_frames": spec.num_frames}
+    if sampler_cfg["name"] == "random_segment":
+        sampler_cfg["seed"] = seed
+    tcfg = {k: v for k, v in dict(vcfg.get("transform", {})).items() if not str(k).startswith("_")}
+    tcfg |= {"size": spec.image_size, "mean": list(spec.mean), "std": list(spec.std), "norm_preset": None}
+    return build_sampler(sampler_cfg), VideoPreprocessor(PreprocessConfig(**tcfg))
+
+
+def pose_pipeline(model_cfg: Any) -> PoseModelInput:
+    """Pose transform (pixel keypoints → model input) from the model config's ``pose_input``."""
+    return PoseModelInput(**dict(dict(_to_dict(model_cfg)).get("pose_input") or {}))
+
+
 def build_dataset(
     manifest: pd.DataFrame,
     root: Path,
@@ -73,23 +94,15 @@ def build_dataset(
     seed: int = 0,
 ) -> ClipDataset:
     needs = model.needs
-    pre = dict(_to_dict(preprocess_cfg)) if preprocess_cfg is not None else DEFAULT_PREPROCESS
     kwargs: dict[str, Any] = {"load_video": "video" in needs, "load_pose": "pose" in needs}
     if "video" in needs:
-        spec = model.input_spec
-        vcfg = dict(pre["video"])
-        sampler_cfg = dict(vcfg["train_sampler" if train else "sampler"]) | {"num_frames": spec.num_frames}
-        if sampler_cfg["name"] == "random_segment":
-            sampler_cfg["seed"] = seed
-        tcfg = {k: v for k, v in dict(vcfg.get("transform", {})).items() if not str(k).startswith("_")}
-        tcfg |= {"size": spec.image_size, "mean": list(spec.mean), "std": list(spec.std), "norm_preset": None}
-        kwargs["frame_sampler"] = build_sampler(sampler_cfg)
-        kwargs["video_transform"] = VideoPreprocessor(PreprocessConfig(**tcfg))
+        kwargs["frame_sampler"], kwargs["video_transform"] = video_pipeline(
+            model, preprocess_cfg, train=train, seed=seed
+        )
     if "pose" in needs:
-        pose_input = dict(_to_dict(model_cfg)).get("pose_input") or {}
         kwargs["pose_units"] = "pixels"
         kwargs["pose_frame_hw"] = pose_frame_hw(data_cfg) if data_cfg is not None else None
-        kwargs["pose_transform"] = PoseModelInput(**dict(pose_input))
+        kwargs["pose_transform"] = pose_pipeline(model_cfg)
     return ClipDataset(manifest, root, split, **kwargs)
 
 

@@ -92,12 +92,18 @@ class Sample:
 
 @dataclass
 class Prediction:
-    """Output of the inference engine for one clip."""
+    """Output of the inference engine for one clip.
+
+    ``alert`` is the model's flag at the validated operating point (calibrated p_RED >= τ, the same
+    rule the evaluation uses). It is **not** a nurse-facing alert: ``triage.inference.alerts`` turns
+    flags and trends into :class:`Alert` objects, which always need a nurse's decision.
+    ``meta`` holds the clip's camera, stream times, quality flags, per-stage latency and provenance
+    (see docs/modules/inference.md)."""
 
     clip_id: str
     probs: np.ndarray  # raw softmax, index order GREEN, YELLOW, RED
     calibrated_probs: np.ndarray  # after temperature scaling
-    alert: bool  # calibrated p_RED > tau
+    alert: bool  # calibrated p_RED >= tau
     tau: float
     latency_ms: float | None = None
     track_id: int | None = None
@@ -266,3 +272,74 @@ class ClipSegment:
     @property
     def num_frames(self) -> int:
         return self.frame_end - self.frame_start
+
+
+class AlertStatus(StrEnum):
+    """An alert is PENDING until a named nurse confirms or dismisses it. Nothing resolves it
+    automatically: the system supports the nurse's decision and never makes it (CLAUDE.md)."""
+
+    PENDING = "pending"
+    CONFIRMED = "confirmed"  # nurse agrees the patient needs urgent review
+    DISMISSED = "dismissed"  # nurse judged the alert not warranted
+
+
+@dataclass
+class Alert:
+    """A nurse-facing alert for one tracked person: the contract between ``triage.inference`` and the
+    serving layer (M11). One card per track: while it is pending, later scores update or escalate it
+    instead of opening new cards.
+
+    kind:       "rising_trend" (p_RED rose by ≥ δ within the window; a prompt, not validated) or
+                "red_threshold" (calibrated p_RED ≥ τ, the validated operating point)
+    p_red:      calibrated p_RED of the latest clip that raised or updated the alert
+    suggested:  the model's class for that clip, shown as a suggestion only
+    reason:     plain-language rule that fired, e.g. "p_RED 0.91 ≥ τ 0.62"
+    created_t:  stream seconds; ``created_wall`` ISO wall time if known
+    updates:    later scores while pending ({t, clip_id, p_red, kind})
+    nurse_id / decided_wall / note / nurse_category: the acknowledgement (``nurse_category`` is the
+                nurse's own triage class, if given: useful later as a nurse comparator)
+    pipeline_test: True unless both the model and the stream are PAHS data (ADR-004)
+    """
+
+    alert_id: str
+    camera: str
+    track_id: int
+    kind: str
+    status: AlertStatus
+    created_t: float
+    clip_id: str
+    p_red: float
+    tau: float
+    suggested: str
+    reason: str
+    created_wall: str | None = None
+    updates: list[dict[str, Any]] = field(default_factory=list)
+    nurse_id: str | None = None
+    decided_t: float | None = None
+    decided_wall: str | None = None
+    note: str | None = None
+    nurse_category: str | None = None
+    pipeline_test: bool = True
+
+    @property
+    def track_key(self) -> str:
+        return f"{self.camera}:{self.track_id}"
+
+
+@dataclass
+class TriageEvent:
+    """One entry of the live audit trail (predictions, alert decisions including suppressions,
+    acknowledgements, overdue re-scores). Append-only; M11 stores these in SQLite.
+
+    kind: "prediction" | "alert_created" | "alert_updated" | "alert_escalated" | "alert_suppressed"
+          | "alert_confirmed" | "alert_dismissed" | "rescore_overdue"
+    """
+
+    kind: str
+    t: float  # stream seconds
+    wall: str  # ISO wall-clock time the event was recorded
+    camera: str
+    track_id: int
+    clip_id: str | None = None
+    alert_id: str | None = None
+    detail: dict[str, Any] = field(default_factory=dict)

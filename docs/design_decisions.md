@@ -535,3 +535,81 @@ an occluded person keeps their ID with low-score matching and gets a new ID with
 **Consequences.** Relatives and staff who walk in also get clips; linkage filters them. Track
 coverage is at most 0.8 by design, because the pre-roll comes before the first detection. Arrival
 recall and precision on real footage are **not yet measured**.
+
+## ADR-043 Pose-cache features use the keypoint rate, not the video rate (M4 bug fixed in M10)
+**Context.** `extract_clip` stores the video's fps in each pose-cache `.npz`, together with the sampled
+`frame_idx`. With the default `fixed_rate` 15 fps sampler on a 30 fps video, the keypoints are 15 Hz.
+`feature_table` used the stored 30 fps as the keypoint rate, so speeds doubled, cadence halved and
+the "1 s" windows (collapse, hip drop) covered 2 s. It was confirmed with a check: 30 keypoints
+over 2 s were labelled 30 fps.
+**Decision.** `keypoint_rate(fps, frame_idx)` = video fps ÷ median sampling step. `feature_table` and the
+live engine both compute features through `clip_feature_row` with that rate. The cache format is
+unchanged (it already stores `frame_idx`).
+**Impact.** No existing number changes: synthetic data uses full-rate `.npy` pose files, and no
+YOLO-cache features had been used for a run. A regression test compares speed at full and at half rate.
+
+## ADR-044 Re-scoring: segmentation cuts a clip per visible track every 5 min; inference tracks history
+**Context.** The proposal re-scores waiting patients every 5 minutes. M9 cut only one clip per arrival.
+**Decision.**
+1. `Segmenter` option `rescore.every_s` (default off; the live loop sets it from `rescore.interval_s`).
+   Every arrived track that is matched in the current frame gets a new clip (`reason="rescore"`, no
+   pre-roll, `entry_frame` kept) once `every_s` has passed since its last clip started. It must be at
+   least the clip length. Each finished clip is passed to `on_segment` immediately.
+2. `inference.Rescorer` keeps a bounded history per (camera, track). The trend is the newest p_RED
+   minus the lowest earlier one in a 30 min window. Tracks not scored for 1.5 × the interval are
+   reported once as `rescore_overdue`.
+
+**Why.** Only segmentation has the frames and the track, so it cuts the clips. Scoring and judging
+belong to inference. One setting drives both, so the overdue check matches the cutting. Using the
+lowest earlier value catches a worsening after an improvement. "Overdue" makes a lost patient visible
+instead of leaving an old score on screen.
+**Consequences.** Re-scoring works only while the same camera keeps the same track. ID switches and
+people leaving view end it (reported as overdue). Cross-camera re-identification is future work.
+
+## ADR-045 Train/serve parity: one code path for preparation, the evaluation's decision rule, a second pose pass
+**Decision.**
+1. The engine prepares clips with the functions training uses (`training.data.video_pipeline`,
+   `pose_pipeline`, `pose.features.clip_feature_row`; `build_dataset` was refactored to call them).
+   Tests compare the engine's model input with the training dataset's for the same clip.
+2. The flag is `calibrated p_RED >= τ`, as in `choose_red_threshold` and the evaluation (the
+   `Prediction` docstring said `>` and was corrected).
+3. Pose is extracted again per clip with the **training** pose settings (configs/pose: confidence 0.25,
+   15 fps). Segmentation's tracking detections (confidence 0.1, every `stride`-th frame) are not reused.
+   The engine compares its pose backend and sampler with the training cache's `extraction.json`, and
+   flags `pose_settings_differ_from_training` on every prediction when they differ.
+4. Detector batch size (`engine.pose_batch`, default 4) is a memory setting and does not change the
+   result (it is not part of the pose provenance).
+
+**Why.** A model is only as good as the match between its training inputs and its live inputs.
+Silent differences (another sampler, a threshold, a fps label as in ADR-043) degrade performance
+without any error. Reusing tracking detections would save about 75 % of the latency (pose is the
+largest stage), but it would feed the model low-confidence poses at a different rate.
+**Consequences.** Pose detection runs twice per frame region (tracking and scoring). Measured cost:
+pose is 2.5–2.6 s of 2.7–3.5 s per clip on the Mac CPU, and 1.07 s of 1.64 s on MPS
+(`outputs/latency/`). Batch 4 instead of 16: peak RSS 929 vs 1664 MB, +1.3 % latency.
+
+## ADR-046 Alerts need a named nurse; one card per patient; trend alerts are unvalidated prompts
+**Decision.**
+1. Two rules: `red_threshold` (p_RED ≥ τ, the validated operating point) and `rising_trend` (rise ≥
+   0.15 within 30 min, below τ).
+2. Alerts are PENDING until `acknowledge(alert_id, nurse_id, confirm|dismiss)`. A nurse id is
+   required and a second decision is refused. Nothing times out or resolves automatically, not even
+   when p_RED falls or the patient leaves view.
+3. One card per track. Later scores update it, and a stronger rule escalates it in place.
+4. After a dismissal, the same or weaker rule waits 30 min unless p_RED ≥ the dismissed value + 0.10
+   or a stronger rule fires. After a confirmation, only a stronger rule alerts again.
+5. Every decision, including suppressions with their reason, goes to an append-only event log.
+6. A model calibrated on non-PAHS data is refused on a PAHS stream (`DeploymentError`).
+
+**Why.**
+1. The project is decision support (CLAUDE.md). The nurse decides, and the record shows who decided
+   and when.
+2. Auto-resolving would mean the software decides a patient is fine.
+3. Several cards for one patient cause alert fatigue.
+4. The cooldown respects the nurse's judgement but does not hide a clear deterioration.
+5. Logged suppressions let a later audit see what was held back.
+6. A synthetic model's alerts about real patients would be meaningless and harmful.
+
+**Consequences.** The trend rule and the cooldown values have **no validation data** (no labelled
+serial clips). Their sensitivity and alert burden are **not yet measured**. Agree them with the
+clinical supervisors and measure them on mock-ED before any use.

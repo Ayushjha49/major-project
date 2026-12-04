@@ -371,3 +371,24 @@ def test_extract_handles_repeated_sampler_indices(clip_manifest):
     )
     assert len(seq) == 6 and seq.detected.tolist() == [True] * 5 + [False]  # index 40 is past the end
     assert np.allclose(seq.keypoints[0], seq.keypoints[1])
+
+
+def test_feature_table_uses_keypoint_rate_of_cached_pose(tmp_path):
+    """Regression (ADR-043): the pose cache stores the video fps (30) with keypoints sampled at 15 Hz.
+    Features must use 15 Hz, so speed matches the full-rate sequence instead of doubling."""
+    from triage.pose.cache import save_pose
+    from triage.pose.features import feature_table, keypoint_rate
+
+    T, H, W = 60, 200, 300
+    kp = np.zeros((T, 17, 3), np.float32)
+    for t in range(T):  # walks right at 30 px/s, as fractions of the frame
+        kp[t] = person(50 + t, 150, h=100).keypoints / np.array([W, H, 1.0], np.float32)
+    boxes = np.full((T, 4), np.nan, np.float32)
+    full = PoseSequence(kp, boxes, np.zeros(T, np.float32), (H, W))
+    half = PoseSequence(kp[::2], boxes[::2], np.zeros(T // 2, np.float32), (H, W))
+    save_pose(tmp_path / "full.npz", full, np.arange(T), 30.0)
+    save_pose(tmp_path / "half.npz", half, np.arange(0, T, 2), 30.0)
+    man = pd.DataFrame({"pose_path": ["full.npz", "half.npz"]})
+    f = feature_table(man, tmp_path)
+    assert f["speed"].iloc[1] == pytest.approx(f["speed"].iloc[0], rel=1e-3)
+    assert keypoint_rate(30.0, np.arange(0, 60, 2)) == 15.0 and keypoint_rate(None, None) is None

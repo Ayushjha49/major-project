@@ -290,6 +290,21 @@ class PoseModelInput:
         return np.ascontiguousarray(out, dtype=np.float32)
 
 
+def keypoint_rate(fps: float | None, frame_idx: np.ndarray | None) -> float | None:
+    """Rate (Hz) of a pose sequence sampled at ``frame_idx`` from a video at ``fps``.
+
+    Pose-cache files store the **video's** fps and the sampled frame indices; with the default
+    ``fixed_rate`` sampler (15 fps) on a 30 fps video the keypoints are 15 Hz. Time-based features
+    (speed, cadence, 1 s windows) need the keypoint rate, not the video rate (ADR-043)."""
+    if not fps:
+        return None
+    idx = np.asarray(frame_idx if frame_idx is not None else [], float)
+    if len(idx) < 2:
+        return float(fps)
+    step = float(np.median(np.diff(idx)))
+    return float(fps) / step if step > 0 else float(fps)
+
+
 def feature_table(
     manifest: Any,
     root: Any,
@@ -316,9 +331,25 @@ def feature_table(
         if path.suffix == ".npz":
             with np.load(path) as z:
                 fps = float(z["fps"]) if "fps" in z else fps
+                fps = keypoint_rate(fps, z.get("frame_idx"))
         hw = hw or frame_hw
         if hw is None or not fps:
             raise ValueError(f"{path}: frame size or fps unknown (pass frame_hw / set manifest fps)")
-        filled, _ = fill_gaps(kp, min_conf, max_gap)
-        rows.append(clip_features(to_pixels(filled, hw), fps, min_conf, lying_deg))
+        rows.append(clip_feature_row(kp, hw, fps, min_conf=min_conf, max_gap=max_gap, lying_deg=lying_deg))
     return pd.DataFrame(rows, columns=list(CLIP_FEATURE_NAMES), index=manifest.index)
+
+
+def clip_feature_row(
+    kp: np.ndarray,
+    frame_hw: tuple[int, int],
+    rate: float,
+    *,
+    min_conf: float = 0.3,
+    max_gap: int = 5,
+    lying_deg: float = 60.0,
+) -> dict[str, float]:
+    """Clip features of one frame-normalised pose sequence sampled at ``rate`` Hz: gap-fill → pixels →
+    :func:`clip_features`. The classical baselines get their features from here both in training
+    (``feature_table``) and in live inference, so the two cannot drift apart (ADR-045)."""
+    filled, _ = fill_gaps(np.asarray(kp, np.float32), min_conf, max_gap)
+    return clip_features(to_pixels(filled, frame_hw), rate, min_conf, lying_deg)

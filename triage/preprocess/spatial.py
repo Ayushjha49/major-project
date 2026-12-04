@@ -129,3 +129,43 @@ def resize_frames(
     if mode == "center_crop":
         return center_crop(frames, size)
     return squash(frames, size)
+
+
+def resize_geometry(
+    frame_hw: tuple[int, int],
+    size: int,
+    mode: str = "letterbox",
+    *,
+    box: Sequence[float] | None = None,
+    margin: float = 0.15,
+    fallback: str = "letterbox",
+) -> dict[str, float | str]:
+    """Where an original-frame pixel lands in the model input made by :func:`resize_frames`:
+    ``x_in = x * scale_x + offset_x`` and ``y_in = y * scale_y + offset_y`` (pixels).
+
+    Lets consumers map model-input coordinates (explanation maps) back to the camera frame and
+    face boxes forward into the model-input frames (ADR-038). ``mode`` is the mode actually applied
+    (``person_crop`` without a box reports its fallback)."""
+    if mode not in RESIZE_MODES:
+        raise ValueError(f"unknown resize mode {mode!r}; choose from {RESIZE_MODES}")
+    H, W = int(frame_hw[0]), int(frame_hw[1])
+    if mode == "person_crop" and box is None:
+        if fallback == "person_crop":
+            raise ValueError("person_crop needs a box")
+        mode = fallback
+    if mode == "letterbox":
+        s = size / max(H, W)
+        nh, nw = max(1, round(H * s)), max(1, round(W * s))
+        sx, sy, ox, oy = nw / W, nh / H, float((size - nw) // 2), float((size - nh) // 2)
+    elif mode == "center_crop":
+        s = size / min(H, W)
+        nh, nw = max(size, round(H * s)), max(size, round(W * s))
+        sx, sy, ox, oy = nw / W, nh / H, -float((nw - size) // 2), -float((nh - size) // 2)
+    elif mode == "squash":
+        sx, sy, ox, oy = size / W, size / H, 0.0, 0.0
+    else:
+        assert box is not None
+        x0, y0, side = square_crop_window(box, (H, W), margin)
+        sx = sy = size / side
+        ox, oy = -x0 * sx, -y0 * sy
+    return {"mode": mode, "size": float(size), "scale_x": sx, "scale_y": sy, "offset_x": ox, "offset_y": oy}
