@@ -1,0 +1,9 @@
+# Clip-level pose features → gradient-boosted trees (scikit-learn HistGradientBoosting; NaN native).
+# Replaces XGBoost (OpenMP conflict with torch on macOS, ADR-030).
+name: pose_gbm
+max_iter: 300
+max_depth: 3
+learning_rate: 0.05
+min_samples_leaf: 10
+class_weight: null      # τ on validation sets the operating point (ADR-026)
+seed: 0

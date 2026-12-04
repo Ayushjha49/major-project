@@ -87,3 +87,63 @@ pose backend sits behind one interface, so swapping it means retraining, not red
 No. No ED or mock-ED footage exists yet, so pose accuracy on overhead CCTV is not yet measured.
 The tests show the pipeline runs on real photos and that features behave correctly on synthetic
 skeletons; neither says how well it will work in the ED.
+
+## M5 — Models and losses
+**Q: How are the video and pose streams fused, and why that way?**
+By concatenation: the TimeSformer CLS token (768-d, layer-normalised) and the 64-d pose embedding
+go into a small MLP head, as in the proposal. It is the simplest fusion to explain and to ablate:
+pose-only, video-only and fused models are the same class with streams switched on or off in the
+config, so "what does pose add?" is a fair comparison. (ADR-029)
+
+**Q: Your pose encoder is "a small MLP". How does an MLP see motion?**
+Pooling per-frame features over time throws away their order, so it cannot tell standing up from
+collapsing. We add each joint's frame-to-frame velocity to every frame's input, so motion is
+in the features; a test shows the encoder becomes order-aware. A GRU variant is the ablation.
+Clips are cropped or padded, never resampled, because resampling would change apparent walking
+speed. (ADR-025)
+
+**Q: The proposal uses BCE for the pose head and a consistency loss. What exactly did you implement?**
+The pose head predicts 3 classes, so its loss is cross-entropy, not binary cross-entropy. The
+proposal does not define the consistency term; we made it knowledge distillation from the fused
+prediction to the pose head (KL divergence at temperature 2, fused side held fixed). The weights
+1.0 / 0.3 / 0.2 are the proposal's. Whether these extra terms help is an ablation on real data and
+has not been measured yet. (ADR-027)
+
+**Q: Why focal loss, and why not also class weights and 5× oversampling as proposed?**
+Focal loss reduces the weight of easy examples (most GREEN patients), so rare and hard cases drive
+learning. Each of the three corrections already pushes predictions towards RED; stacking all three
+over-corrects, and the probabilities stop meaning anything. We use one correction (focal with
+class weights), then choose the RED threshold on validation for the target sensitivity and
+calibrate with temperature scaling. The other options remain for ablation. (ADR-026, ADR-008)
+
+**Q: Why S3D and not I3D?**
+I3D is not available in maintained libraries, and its optical-flow stream is expensive to compute.
+S3D is the same Inception network inflated to 3D, with separable convolutions, from the same line
+of work, and torchvision ships Kinetics-400 weights. We report it as "S3D (I3D family, RGB only)".
+R(2+1)D-18 is a cheaper second 3D-CNN baseline. (ADR-028)
+
+**Q: How do you make sure the frames you feed match what the pretrained model expects?**
+The model reports its own input specification (8 frames, 224², mean/std), read from the
+checkpoint files, and the preprocessing is built from it. A test compares it with the
+checkpoint's official processor. Weights are loaded from a pinned revision with recorded hashes,
+and nothing is downloaded during a run. (ADR-024, ADR-013)
+
+**Q: What is frozen in each training phase?**
+Phase 1: the whole backbone (only the pose encoder and heads learn). Phase 2: the last 4 of 12
+transformer blocks are unfrozen. Phase 3: everything. For CNN baselines, frozen BatchNorm layers
+are kept in evaluation mode; otherwise small batches would overwrite their pretrained statistics
+even though the weights are frozen. (`models/freeze.py`, ADR-029)
+
+**Q: Why include a "prevalence" baseline and logistic regression?**
+Prevalence predicts the base rates for everyone; its AUC is exactly 0.5 and its accuracy is high
+because most patients are GREEN, which shows why accuracy is not our metric. Logistic regression
+on named pose features (lean, speed, sway, …) is interpretable and cheap; if the deep model does
+not beat it, the deep model is not justified. Gradient-boosted trees add a non-linear classical baseline (scikit-learn's implementation; XGBoost
+hung when loaded alongside PyTorch on our machines, ADR-030).
+
+**Q: Without data, how do you know the models are implemented correctly?**
+Tests check properties with known answers: focal loss with γ = 0 equals cross-entropy exactly;
+gradients match finite differences; padding does not change the pose embedding; every model can
+memorise a fixed batch, so gradients reach every part; freezing leaves exactly the intended blocks
+trainable; the pretrained input spec matches the checkpoint. None of this says how well a model
+will triage patients; that is not yet measured.

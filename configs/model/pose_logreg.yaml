@@ -1,0 +1,5 @@
+# Clip-level pose features (triage.pose.features.feature_table) → logistic regression.
+name: pose_logreg
+C: 1.0
+class_weight: null      # τ on validation sets the operating point (ADR-026)
+seed: 0

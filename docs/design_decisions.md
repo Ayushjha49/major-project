@@ -15,7 +15,9 @@ Quadratic-weighted κ applies directly. Display code may reorder the classes.
 **Context.** The proposal says "MediaPipe 17-keypoint", but MediaPipe Pose outputs 33 landmarks
 and handles only a single person. The proposal also gives the pose vector as both 51-d and 34-d.
 **Decision.** Use YOLOv8n-pose: one network gives multi-person boxes and the 17 COCO keypoints.
-Per frame the vector is (x, y, conf) × 17 = 51-d, with x and y normalised to the person bbox.
+Per frame the vector is (x, y, conf) × 17 = 51-d. *Update (M4/M5):* x and y are stored as
+fractions of the frame (ADR-017) and body-normalised (hip-centred, torso-scaled) for the model
+(ADR-019, ADR-025), rather than normalised to the person bbox.
 MediaPipe is an optional backend that maps 33→17.
 **Consequences.** One model does detection and pose (lower latency), and it plugs directly into
 ByteTrack tracking.
@@ -130,6 +132,7 @@ pretrained backbone are read from that checkpoint's preprocessor configuration i
 explicitly, not typed from memory.
 **Why.** A network sees inputs on the scale it was pretrained on. Feeding a differently
 normalised input shifts every activation and wastes pretraining.
+*Update (M5):* implemented through `VideoInputSpec` (ADR-024).
 
 ## ADR-014 Face de-identification for exports, from pose keypoints; not on model input
 **Decision.**
@@ -200,7 +203,8 @@ the shoulder midpoint; the source used is logged.
 ## ADR-020 Named clip features and NaN for "cannot compute"
 **Decision.** Alongside the 51-d per-frame vector, compute named clip features (trunk angle,
 lying fraction, collapse rise, hip drop, speed, sway, jitter, cadence, stride, arm swing). These
-feed the classical baselines (pose + logistic regression / XGBoost) and error analysis.
+feed the classical baselines (pose + logistic regression / gradient boosting; XGBoost replaced in
+ADR-030) and error analysis.
 Uncomputable values are NaN, never 0.
 **Why.** An interpretable baseline is needed to show what the video model adds. 0 would mean
 "no movement", which is a clinical statement, not a missing value.
@@ -241,3 +245,85 @@ source under AGPL-3.0. Ultralytics sells an Enterprise License for use without t
 **Consequences.** No project LICENSE has been chosen yet; it must be compatible with AGPL-3.0
 while ultralytics is a dependency. This ADR is an engineering note, not legal advice; the
 university and PAHS should confirm before deployment.
+
+## ADR-024 The backbone defines its input; pretrained weights are local, pinned and hashed
+**Context.** ADR-013 left the TimeSformer normalisation statistics to M5. A preprocessing config
+typed by hand can silently disagree with the checkpoint (frames, size, mean/std), which degrades a
+pretrained model without any error.
+**Decision.** Each video backbone exposes a `VideoInputSpec` (frames, image size, mean, std,
+minimum frames) read from the checkpoint itself: TimeSformer from its `preprocessor_config.json`,
+torchvision models from their weight transforms. Preprocessing is built from `model.input_spec`.
+Weights are loaded from the local cache only (`allow_download: false`); `scripts/fetch_weights.py`
+is the one place that downloads. It pins the HuggingFace commit in the model configs and writes
+SHA-256 hashes to `weights/video_weights.json`. HF telemetry is off.
+**Consequences.** A slow test checks the spec against the checkpoint's own processor. Changing
+the checkpoint changes the spec automatically. Randomly initialised backbones (tests only) use
+plain [0, 1] input, because no pretraining statistics exist.
+
+## ADR-025 Pose encoder: per-frame MLP with velocities, masked pooling; time never resampled
+**Context.** The proposal says only "a small MLP encodes the pose sequence" (64-d).
+**Decision.** Per frame, the 51 values plus 34 velocities go through a 2-layer MLP. Masked mean ⊕
+max pooling over valid frames (default) or a bidirectional GRU, then 64-d with LayerNorm. Input
+comes from `PoseModelInput`: gap fill, body normalisation in pixels (`ClipDataset(pose_units=
+"pixels")`, ADR-017/019), and crop or zero-pad to 75 frames.
+**Why.** Pooling alone is order-blind: it cannot distinguish standing up from collapsing.
+Velocities restore motion at almost no cost. Resampling a clip to a fixed length would change
+apparent speed, a triage signal, so clips are cropped or padded instead.
+**Consequences.** `pose_gru` is the ablation for temporal modelling. Pose files must be extracted
+at the fixed rate (15 fps; the pose cache does this).
+
+## ADR-026 One imbalance correction by default; the threshold sets the operating point
+**Context.** The proposal stacks focal loss, class weights RED 5 / YELLOW 1.5 / GREEN 1, and 5× RED
+oversampling (phase 3). Each one alone shifts predictions towards RED; together they
+over-correct and damage calibration.
+**Decision.** Default: focal γ = 2 with the proposal's α (1, 1.5, 5 in index order), no
+oversampling. The RED operating point comes from τ on validation (ADR-008) and probabilities from
+temperature scaling (M6). Classical baselines use no reweighting by default: for a linear or tree
+model on 13 features, reweighting mostly moves the intercept, which τ already does.
+**Consequences.** Oversampling, other weight schemes (`class_weights`) and `class_weight:
+balanced` remain available as ablations. M6 should refuse configs that stack corrections
+without an explicit flag. The α values are the proposal's and are treated as a hyperparameter,
+not a fact.
+
+## ADR-027 Composite loss: multi-class pose term and a defined consistency term
+**Context.** The proposal's L = α·L_focal + β·L_BCE(pose) + γ·L_consistency (1.0, 0.3, 0.2) uses BCE
+for a 3-class pose head and does not define L_consistency.
+**Decision.** Keep the weights, renamed `w_main`, `w_pose`, `w_consistency`. The pose term is CE.
+The consistency term is distillation from the fused head to the pose head:
+T²·KL(softmax(z_fused/T) ‖ softmax(z_pose/T)) with T = 2, fused side detached.
+**Why.** The pose stream is pushed to agree with the stronger fused prediction, which makes the pose
+head a usable fallback when video quality is poor, without pulling the fused output towards the
+weaker one. Detaching makes the direction explicit.
+**Consequences.** Whether the auxiliary terms help is an ablation on real data (not yet measured).
+The loss fails loudly if a model without a pose head is paired with non-zero aux weights.
+
+## ADR-028 3D-CNN baseline: S3D (I3D family, RGB only) instead of two-stream I3D
+**Context.** The proposal names I3D (RGB + optical flow) as the baseline and SlowFast as an edge
+model. Neither is in torchvision. pytorchvideo, which has them, is no longer maintained, and
+optical flow (e.g. TV-L1) is expensive to compute for every clip.
+**Decision.** Use torchvision's S3D (Kinetics-400). S3D is I3D's Inception-v1 network inflated to
+3D, with separable space/time convolutions; it is the closest maintained relative. RGB only. Offer
+R(2+1)D-18 (16 × 112²) as a cheaper option. SlowFast is not implemented.
+**Consequences.** The report must say "S3D (I3D family, RGB only)", not "I3D". A flow stream can
+be added later as another backbone if time allows.
+
+## ADR-029 One `TriageNet` for fusion and its ablations
+**Decision.** Pose-only, video-only and fused models are the same class with streams switched on
+or off by config. Late fusion by concatenation, LayerNorm on video features, optional class-prior
+bias in the head. Frozen BatchNorm layers stay in eval mode during training.
+**Why.** Ablations ("what does pose add?") then differ only in the config, not in code paths.
+Keeping frozen BatchNorm in eval prevents small clinical batches from overwriting pretrained
+statistics, a common silent failure in partial fine-tuning.
+**Consequences.** More elaborate fusion (cross-attention, gating) would be a new module behind the
+same `ModelOutput`; not planned unless the ablations show a need.
+
+## ADR-030 Gradient-boosting baseline: scikit-learn instead of XGBoost
+**Context.** The plan named XGBoost for the non-linear pose-feature baseline. On the development
+Mac, XGBoost and PyTorch load two different OpenMP runtimes. With both in one process, an XGBoost
+fit crashed the test run (segmentation fault) or never finished, whichever library was imported
+first. The training and evaluation scripts will import both.
+**Decision.** Use scikit-learn's `HistGradientBoostingClassifier` (`pose_gbm`). It is the same
+family of model (histogram-based gradient-boosted trees, as in LightGBM), handles NaN natively,
+and ran without problems alongside PyTorch in 3 of 3 runs. XGBoost was removed from the `ml` extra.
+**Consequences.** One dependency fewer. The baseline is reported as "gradient-boosted trees
+(scikit-learn)". All-NaN training features are dropped because the binning step cannot handle them.

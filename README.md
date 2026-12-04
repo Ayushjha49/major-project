@@ -19,7 +19,8 @@ make check        # lint + typecheck + tests
 ```
 Pose extraction needs the YOLOv8n-pose weights in `weights/yolov8n-pose.pt` (not in git; get
 them from the Ultralytics assets release and check the SHA-256 in `configs/pose/yolov8n.yaml`).
-Runs never download weights by themselves.
+Runs never download weights by themselves. Video backbones (TimeSformer, S3D, R(2+1)D) are
+fetched once with `uv run python scripts/fetch_weights.py timesformer s3d r2plus1d_18`.
 
 ## Layout
 | Path | Purpose |

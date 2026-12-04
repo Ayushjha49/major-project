@@ -1,0 +1,10 @@
+# Video only (ablation without the pose stream). Input spec (8 frames, 224², mean/std) is read
+# from the checkpoint; preprocessing must use model.input_spec (ADR-024).
+name: video_net
+backbone:
+  name: timesformer
+  pretrained: facebook/timesformer-base-finetuned-k400
+  revision: 8aaf40ea7d3d282dcb0a5dea01a198320d15d6c0                # pinned by scripts/fetch_weights.py
+  allow_download: false
+  gradient_checkpointing: false     # true on the 12 GB GPU for full fine-tuning
+head: {hidden: 256, dropout: 0.2, prior: null}

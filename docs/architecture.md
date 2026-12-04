@@ -13,7 +13,8 @@
    ▼
  pose/              YOLOv8n-pose → one subject per clip (IoU tracking) → PoseSequence (17 COCO kps) → body-normalised features
    ▼
- models/            TimeSformer (video CLS 768-d)  ⊕  pose encoder (64-d)  → fusion head → 3 logits
+ models/            TimeSformer (video CLS 768-d)  ⊕  pose encoder (64-d)  → fusion head → 3 logits (+ pose aux head)
+                    baselines: pose-only, video-only, S3D / R(2+1)D, pose features + LR / gradient boosting, prevalence
    ▼
  calibration/       temperature scaling → calibrated probs;  τ chosen for target RED sensitivity
    ▼
@@ -44,8 +45,8 @@
 | `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
 | `preprocess` | raw frames (T×H×W×3 uint8), fps, optional person box / pose | float32 numpy T×C×H×W; frame indices (samplers); de-identified frames | core |
 | `pose` | raw frames (via `data.video_io`), sampler, optional target box | `PoseSequence` (T×17×3 frame-normalised + subject boxes); clip features; `pose_cache/<tag>/*.npz` | core, data (video I/O), ultralytics |
-| `models` | `Sample` batch | logits (B×3) (+ aux logits) | core, torch |
-| `losses` | logits, targets | scalar loss | torch |
+| `models` | `ModelBatch` (collated `Sample`s) | `ModelOutput` (logits B×3, aux logits, embedding); `VideoInputSpec`. Classical baselines: feature DataFrame → probs (n×3), no torch | core, torch, transformers, torchvision; scikit-learn (classical) |
+| `losses` | `ModelOutput`, targets | `LossOutput` (total + logged parts) | core, torch |
 | `training` | config, datasets, model, loss | checkpoints, history | models, losses, data |
 | `calibration` | val logits, labels | temperature T, threshold τ | core |
 | `xai` | model, clip | heatmaps | models |

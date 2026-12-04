@@ -1,0 +1,5 @@
+# 3D-CNN baseline in place of the proposal's I3D (ADR-028): S3D, Kinetics-400, RGB only.
+# Needs >= 14 frames; 16 frames at 224², Kinetics mean/std read from the torchvision weights.
+name: video_net
+backbone: {name: video_cnn, arch: s3d, pretrained: true, allow_download: false, num_frames: 16}
+head: {hidden: 256, dropout: 0.2, prior: null}

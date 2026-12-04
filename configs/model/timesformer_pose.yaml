@@ -1,0 +1,13 @@
+# The proposal's model: TimeSformer CLS (768) ⊕ pose embedding (64) → head, plus a pose aux head
+# for the composite loss (configs/loss/proposal.yaml).
+name: fusion_net
+backbone:
+  name: timesformer
+  pretrained: facebook/timesformer-base-finetuned-k400
+  revision: 8aaf40ea7d3d282dcb0a5dea01a198320d15d6c0
+  allow_download: false
+  gradient_checkpointing: false
+pose_encoder: {hidden_dim: 128, out_dim: 64, temporal: pool, use_velocity: true, dropout: 0.1}
+head: {hidden: 256, dropout: 0.2, prior: null}
+aux_pose_head: true
+pose_input: {num_frames: 75, min_conf: 0.3, max_gap: 5}

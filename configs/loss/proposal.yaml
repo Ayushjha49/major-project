@@ -1,0 +1,11 @@
+# The proposal's loss: L = 1.0·focal(fused) + 0.3·CE(pose head) + 0.2·consistency (ADR-027).
+# Focal γ = 2 with the proposal's class weights in index order GREEN, YELLOW, RED = 1, 1.5, 5.
+# Single imbalance strategy: do NOT also oversample RED (ADR-026).
+name: composite
+main: {name: focal, gamma: 2.0, alpha: [1.0, 1.5, 5.0]}
+pose: {name: ce}
+w_main: 1.0
+w_pose: 0.3
+w_consistency: 0.2
+temperature: 2.0
+direction: fused_to_pose
