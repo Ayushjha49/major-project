@@ -21,7 +21,7 @@
  inference/         Prediction per clip; per-track rolling re-score every 5 min; alert rules + cooldown
    ▼
  serve/ + dashboard FastAPI (REST + WebSocket) → React: live overlay, queue, alerts (confirm/dismiss), XAI
-                    xai/ supplies GradCAM / attention rollout / pose attribution on demand
+                    xai/ supplies gradient-weighted rollout (primary), Grad-CAM, rollout and pose attribution on demand
 ```
 
 ## 2. Research view (offline)
@@ -52,8 +52,8 @@
 | `losses` | `ModelOutput`, targets | `LossOutput` (total + logged parts) | core, torch |
 | `training` | config, manifest (train + val only), model, loss | run folder: checkpoints, history, validation logits, `run.json`; never loads test | core, data, preprocess, pose, models, losses, evaluation (metrics), calibration |
 | `calibration` | validation logits, labels, split labels (must all be `val`) | `CalibrationResult`: temperature T, RED threshold τ (+ stability info), `calibration.json` | core, evaluation (no torch) |
-| `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; `make smoke` runs data → training → calibration → evaluation in one command | core, data, training, calibration, evaluation, models, pose |
-| `xai` | model, clip | heatmaps | models |
+| `xai` | model, `ModelBatch` (+ temperature) | `Explanation` per clip: video maps (Grad-CAM, gradient-weighted rollout, rollout), pose attribution (IG, occlusion), modality occlusion; permutation importance for classical; sanity check; sheets | models, core; evaluation (figure style), preprocess (frame obscuring) |
+| `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; explanations of a run (`explain_run`); `make smoke` runs data → training → calibration → evaluation → explanations in one command | core, data, training, calibration, evaluation, models, pose, xai |
 | `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
 | `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
 | `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |

@@ -114,6 +114,35 @@ class Prediction:
 
 
 @dataclass
+class Explanation:
+    """Why the model scored one clip as it did: the contract between ``triage.xai`` and its consumers
+    (report, dashboard, inference engine). Numpy only, so consumers need no torch.
+
+    target:      class index explained (GREEN=0, YELLOW=1, RED=2)
+    probs:       calibrated probabilities of the clip (softmax(logits / T))
+    video_maps:  method → (T, H, W) float32 in [0, 1], aligned with the **model-input frames**
+                 (after sampling and letterboxing), e.g. {"gradcam": …, "rollout": …}
+    frame_importance: method → (T,) share of the map's mass per frame (sums to 1, or all 0)
+    pose_keypoint_attr: (Tp, 17, 3) signed attribution of every pose input value (integrated gradients)
+    pose_joint_attr:    method → (17,) per joint, e.g. {"ig": …, "occlusion": …}
+    pose_frame_attr:    (Tp,) signed attribution per pose frame
+    modality:    {"video": Δp, "pose": Δp}: drop in calibrated p(target) when that input is removed
+    meta:        method settings, layer, completeness checks, warnings ("empty map", …)
+    """
+
+    clip_id: str
+    target: int
+    probs: np.ndarray
+    video_maps: dict[str, np.ndarray] = field(default_factory=dict)
+    frame_importance: dict[str, np.ndarray] = field(default_factory=dict)
+    pose_keypoint_attr: np.ndarray | None = None
+    pose_joint_attr: dict[str, np.ndarray] = field(default_factory=dict)
+    pose_frame_attr: np.ndarray | None = None
+    modality: dict[str, float] = field(default_factory=dict)
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class PoseSequence:
     """Pose of ONE subject over a clip: the contract between ``triage.pose`` and its consumers.
 

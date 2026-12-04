@@ -13,3 +13,7 @@ models:
   prevalence: [model=prevalence]
 eval_overrides:
   n_bootstrap: 1000
+explain:                          # M8: explanation sheets on validation clips (docs/modules/xai.md)
+  models: [fusion_tiny, pose_mlp, pose_logreg]
+  split: val
+  overrides: [select.n_clips=4]

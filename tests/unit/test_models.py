@@ -134,6 +134,23 @@ def test_video_net_tiny_timesformer(rng):
         model(_batch(rng, video=False))
 
 
+def test_timesformer_other_frame_count_matches_native_model(rng):
+    """Using 8 frames on a 4-frame TimeSformer must equal a native 8-frame model with the time
+    embeddings interpolated: every layer has to split tokens with the new frame count (ADR-037)."""
+    from transformers import TimesformerConfig, TimesformerModel
+
+    bb = build_model({"name": "video_net", "backbone": TINY_TSF | {"num_frames": 8}}).video.eval()
+    native = TimesformerModel(TimesformerConfig(**(TINY_TSF["config"] | {"num_frames": 8}))).eval()
+    sd = bb.model.state_dict()
+    te = sd["embeddings.time_embeddings"].transpose(1, 2)
+    te8 = torch.nn.functional.interpolate(te, size=8, mode="nearest")
+    sd["embeddings.time_embeddings"] = te8.transpose(1, 2)
+    native.load_state_dict(sd)
+    x = torch.from_numpy(rng.normal(size=(1, 8, 3, 32, 32)).astype(np.float32))
+    with torch.no_grad():
+        assert torch.allclose(bb(x), native(pixel_values=x).last_hidden_state[:, 0], atol=1e-6)
+
+
 def test_fusion_net_with_composite_loss(rng):
     model = build_model({"name": "fusion_net", "backbone": TINY_TSF})
     batch = _batch(rng, B=6)

@@ -410,3 +410,48 @@ the report said "met (whole CI)". The percentile bootstrap cannot express uncert
 observed proportion is 0 or 1. Wilson can (3/3 → [0.44, 1]).
 **Consequences.** Smoke numbers are never results (watermarked). The M2 evaluation output changed
 for small RED counts. Tests cover both fixes.
+
+## ADR-037 Video explanations: gradient-weighted rollout is primary; Grad-CAM kept and measured
+**Decision.** Three video maps are computed for TimeSformer:
+* Grad-CAM on the patch tokens at the **input** of the last block (the proposal's method);
+* attention rollout through divided space-time attention (class-agnostic);
+* gradient-weighted attention rollout (Chefer et al. 2021, class-specific).
+
+The last one is the `primary_video_method` that a dashboard shows first. Each method is checked on
+planted evidence with known ground truth (`scripts/check_xai_localisation.py`). Fixed with this
+work: an M5 bug where a TimeSformer used with a frame count different from its checkpoint
+silently split tokens with the old count.
+**Why.** The proposal says "GradCAM", which is defined for convolutional feature maps. On a ViT
+the tokens play that role, but:
+* the final block's patch outputs get zero gradient, because only CLS reaches the head (tested);
+* with one channel weight per clip, Grad-CAM missed the evidence often. Measured pointing accuracy
+  over 5 seeds (`outputs/xai_checks/20261204-115654/`): 0.741 mean, 0.015 worst, against 1.000
+  for gradient-weighted rollout.
+
+Plain rollout also localised (1.000), but it is identical for every class, so it cannot say what
+drives RED. The M5 bug was found because the token layout matters here: transformers' layers
+reshape with `config.num_frames`. A regression test compares against a native model.
+**Consequences.** Sheets show all three maps, labelled class-specific or class-agnostic. The
+examiner question "why not just GradCAM?" has a measured answer. The localisation numbers concern
+the methods on a toy task, not the real model.
+
+## ADR-038 Pose attribution baseline, test-split access and privacy of explanation sheets
+**Decision.**
+1. Integrated gradients on pose uses the baseline "same detections, every joint at the body
+   centre" and attributes x and y only. Completeness is checked for every clip.
+2. Explanations default to the validation split. The test split may be explained only after the
+   run's final evaluation is in its ledger (`TestNotEvaluatedError` otherwise).
+3. Sheets show frames only for synthetic data. Any other source is fully obscured unless
+   `show_frames: true` is set, and that is recorded.
+
+**Why.**
+1. An all-zero pose turns off every frame mask at α = 0 only, so the model output jumps there and
+   IG's completeness fails. The body-centre baseline keeps the masks fixed along the path and has a
+   clear meaning: "no posture, no movement".
+2. Looking at test-clip explanations before the final evaluation is a way of tuning on test.
+3. Sheets are exported images and may end up in the report. Exact face blur in the letterboxed
+   frames needs frame indices and the letterbox geometry, which arrive with the inference engine
+   (M10); until then, the whole frame is obscured.
+
+**Consequences.** Sheets of mock-ED or PAHS clips are less readable (heatmaps over a blurred
+frame). Revisit in M10 with face boxes.
