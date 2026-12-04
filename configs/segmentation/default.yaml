@@ -49,3 +49,5 @@ clip:
   format: mp4
   interp_max_gap: 1            # set to >= stride - 1
   min_coverage: 0.5            # below this the clip is flagged low_coverage (kept)
+rescore:                       # M10: periodic re-score clips of arrived tracks still in view (ADR-044)
+  every_s: null                # null = arrival clips only; the live loop sets 300 (5 min, the proposal)

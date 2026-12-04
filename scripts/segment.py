@@ -21,10 +21,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from omegaconf import OmegaConf
-
 from triage.capture import ArraySource, build_source
-from triage.core.config import CONFIG_DIR
+from triage.core.config import load_group_config
 from triage.core.logging import get_logger
 from triage.core.paths import OUTPUT_DIR
 from triage.core.types import DataSource
@@ -34,15 +32,7 @@ log = get_logger("triage.scripts.segment")
 
 
 def load_segmentation_config(name: str, overrides: list[str]) -> dict[str, Any]:
-    cfg = OmegaConf.load(CONFIG_DIR / "segmentation" / "default.yaml")
-    if name != "default":
-        extra = OmegaConf.load(CONFIG_DIR / "segmentation" / f"{name}.yaml")
-        extra.pop("defaults_from", None)
-        cfg = OmegaConf.merge(cfg, extra)
-    cfg = OmegaConf.merge(cfg, OmegaConf.from_dotlist(overrides))
-    out = OmegaConf.to_container(cfg, resolve=True)
-    assert isinstance(out, dict)
-    return {str(k): v for k, v in out.items()}
+    return load_group_config("segmentation", name, overrides)
 
 
 def main() -> None:

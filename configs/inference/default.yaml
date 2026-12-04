@@ -1,0 +1,26 @@
+# Live inference (triage.inference). See docs/modules/inference.md.
+# The model, its temperature T and RED threshold τ come from the run folder (--run); nothing here
+# changes the validated operating point.
+engine:
+  device: auto                    # cuda > mps > cpu (neural models; classical models run on CPU)
+  pose_config: yolov8n            # configs/pose/<name>.yaml: backend, sampler, features AS IN TRAINING (ADR-045)
+  selection: {strategy: target_box, iou_thr: 0.3}   # follow segmentation's tracked person (ADR-018)
+  fallback_strategy: iou_track    # clip without a usable tracked box (flagged no_target_box)
+  min_pose_detected: 0.3          # below: flag low_pose_coverage (the score is kept, never hidden)
+  pose_batch: 4                   # frames per detector call. Mac CPU, 1080p: peak RSS 929 MB vs 1664 MB at 16,
+                                  # latency +1.3 % (outputs/latency/20261204-125521 vs -125429). Not a pose setting
+rescore:
+  interval_s: 300                 # proposal: every 5 min. Segmentation cuts a clip per visible track at this interval
+  window_s: 1800                  # trend window (30 min)
+  overdue_factor: 1.5             # not scored for 1.5 × interval → "re-score overdue" (left view / ID lost)
+  max_points: 48                  # history per track (4 h at 5 min); bounded memory
+  max_tracks: 1000
+alerts:
+  trend_delta: 0.15               # NOT validated (no serial labels yet): agree with the clinical supervisors
+  trend_min_points: 2
+  dismiss_cooldown_s: 1800        # after a dismissal, equal/weaker alerts wait 30 min ...
+  escalation_margin: 0.10         # ... unless p_RED is 0.10 above the dismissed value
+  trend_alerts: true
+live:
+  threaded: true                  # score on a worker thread; capture continues
+  queue_size: 4                   # bounded; a full queue blocks capture, never drops a clip

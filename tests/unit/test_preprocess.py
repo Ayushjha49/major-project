@@ -320,3 +320,22 @@ def test_dataset_integration(tmp_path):
     s = ds[0]
     assert s.video.shape == (8, 3, 224, 224) and s.video.dtype == np.float32
     assert s.pose.shape == (30, 17, 3)  # 2 s at 15 fps already = target rate
+
+
+@pytest.mark.parametrize("mode", ["letterbox", "center_crop", "squash", "person_crop"])
+def test_resize_geometry_maps_points_like_resize_frames(mode):
+    """A bright 3×3 dot in the camera frame lands where resize_geometry predicts (ADR-038 hand-over)."""
+    from triage.preprocess.spatial import resize_frames, resize_geometry
+
+    H, W, size, (x, y) = 90, 160, 64, (100, 40)
+    frames = np.zeros((1, H, W, 3), np.uint8)
+    frames[0, y - 1 : y + 2, x - 1 : x + 2] = 255
+    box = (80, 20, 130, 80)
+    out = resize_frames(frames, size, mode, box=box if mode == "person_crop" else None)[0, ..., 0]
+    g = resize_geometry((H, W), size, mode, box=box if mode == "person_crop" else None)
+    yy, xx = np.unravel_index(np.argmax(out), out.shape)
+    assert (
+        abs(xx - (x * g["scale_x"] + g["offset_x"])) <= 1.5
+        and abs(yy - (y * g["scale_y"] + g["offset_y"])) <= 1.5
+    )
+    assert resize_geometry((H, W), size, "person_crop")["mode"] == "letterbox"  # fallback reported

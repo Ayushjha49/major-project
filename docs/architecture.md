@@ -57,11 +57,15 @@
 | `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; explanations of a run (`explain_run`); `make smoke` runs data → training → calibration → evaluation → explanations in one command | core, data, training, calibration, evaluation, models, pose, xai |
 | `capture` | video file / live stream | `Frame` iterator (RGB, t, wall time); `FrameBuffer` | core, data (video I/O), OpenCV |
 | `segmentation` | `Frame`s | one 5 s clip per arrival + box sidecar; `ClipSegment`s (`segments.csv`), `segmentation.json` | core, capture, pose (detector backend; torch only when `yolo_pose` is built), scipy, OpenCV |
-| `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
+| `inference` | `ClipSegment`s (live via `Segmenter` `on_segment`) + a run folder (model, T, τ) | `Prediction` per clip (calibrated, p_RED ≥ τ flag, stage latency); per-track history and trend; `Alert`s needing nurse acknowledgement; `TriageEvent` audit trail; latency benchmark | core, data (video I/O), calibration, models, pose, preprocess, training (shared clip preparation; neural models only), segmentation (live loop) |
 | `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
 
 `calibration` sits below `training` in the pipeline but has no torch dependency, so `training`
 calls it and the inference engine (M10) reuses it.
+
+The inference engine prepares clips with the same functions as training (`training.data.video_pipeline`,
+`pose_pipeline`, `pose.features.clip_feature_row`), so training and live inputs cannot drift apart
+(ADR-045). Classical models run live without torch (tested).
 
 `segmentation` writes `ClipSegment`s, not manifest rows. A data adapter links them to patients
 through the EMR. The box sidecar is pose's `target_box` (ADR-018, ADR-042).

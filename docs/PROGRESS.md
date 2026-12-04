@@ -19,8 +19,8 @@ from synthetic data and is a pipeline test only.
 | 7 | `triage/experiments`: end-to-end synthetic run (`make smoke`), one-time test evaluation (ledger), model comparison | ✅ done | +6 tests (189 total) | `modules/experiments.md`, ADR-035, 036, `defence_guide.md` |
 | 8 | `triage/xai` (Grad-CAM, attention rollout, gradient-weighted rollout, pose IG / occlusion, permutation importance, sanity checks) + `explain_run` | ✅ done | +21 tests (210 total) | `modules/xai.md`, ADR-037, 038, `defence_guide.md` |
 | 9 | `triage/capture` + `triage/segmentation` (MOG2 gate, ByteTrack, arrivals, 5 s clipper) | ✅ done — awaiting review | +23 tests (233 total) | `modules/segmentation.md`, ADR-039…042, `defence_guide.md` |
-| 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | ⏭ next (after review) | — | — |
-| 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | pending | — | — |
+| 10 | `triage/inference` (engine, re-scoring, alerts that need a nurse, live loop) + latency benchmark | ✅ done — awaiting review | +23 tests (256 total) | `modules/inference.md`, ADR-043…046, `defence_guide.md` |
+| 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | ⏭ next (after review) | — | — |
 | 12 | `dashboard/` (React + TypeScript) | pending | — | — |
 | 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | pending | — | — |
 | 14 | Docs completion, defence guide, LaTeX report | pending | — | — |
@@ -242,6 +242,63 @@ from synthetic data and is a pipeline test only.
 - Not measured: detection rate, ID switches, arrival recall/precision, the gate's compute saving
   and latency on real or mock-ED entrance footage.
 
+### 2026-12-04 — M10 live inference, re-scoring, alerts, latency
+- No new packages. The work was interrupted once by a usage limit; it was resumed from the files on
+  disk and checked again by the full gate.
+- Built:
+  - Contracts in `core.types`: `Alert`, `AlertStatus`, `TriageEvent`. The `Prediction` docstring was
+    corrected to `p_RED >= τ` (the evaluation's rule).
+  - `triage/inference`:
+    - `load_bundle`, plus a deployment guard (`DeploymentError`: no non-PAHS model on a PAHS stream);
+    - `InferenceEngine`: one streaming decode; pose with segmentation's tracked box; per-stage timing;
+      pose-settings check against the training cache; quality flags;
+    - `Rescorer`: bounded history, trend, overdue;
+    - `AlertManager`: two rules, one card per patient, escalation, cooldown, acknowledgement by a
+      named nurse only, every decision logged;
+    - `LiveTriage`: worker thread with a blocking bounded queue; `predictions.csv`, `events.jsonl`,
+      `live.json`;
+    - pipeline-test tools in `synthetic.py`.
+  - Segmentation: periodic `rescore` clips and an `on_segment` callback (off by default, ADR-044).
+  - Shared train/serve preparation: `training.data.video_pipeline` / `pose_pipeline`,
+    `pose.features.clip_feature_row` (ADR-045).
+  - `preprocess.spatial.resize_geometry`, `core.config.load_group_config`.
+  - `scripts/live.py` (`--demo`), `scripts/benchmark_latency.py`; `configs/inference/{default,synthetic}.yaml`.
+- **M4 bug found and fixed (ADR-043):** pose-cache features used the video fps (30) for 15 Hz
+  keypoints, so speeds were doubled and cadence halved. It was confirmed by a check and covered by a
+  regression test. No existing number changes (synthetic runs use full-rate `.npy` pose).
+- **M10 gate (test `test_gate_deteriorating_track_triggers_rescore_alert_that_waits_for_a_nurse`):**
+  synthetic scene, 330 frames at 10 fps; a person walks in, stands, and slumps to lying between frames
+  100 and 220. Results:
+  - 1 arrival clip and re-score clips every 3 s of the same track, all scored on the worker thread
+    with none dropped;
+  - p_RED < 0.05 at first and ≥ τ at the end;
+  - one alert card, still PENDING at the end of the stream; an empty nurse id is refused;
+    confirmation by `N07` is logged;
+  - latency recorded for every clip.
+
+  Control scene: no alert. Demo `outputs/live_demo/20261204-125416/`: 11 clips; p_RED 0.003 at
+  t = 18 s, 0.989 at t = 21 s (τ 0.965); one `red_threshold` alert raised by a re-score clip.
+  The trend → escalation path is covered by a unit test with controlled scores: the calibrated
+  synthetic posture model is too sharp to give an intermediate score in the scene. Synthetic
+  pipeline test, not results.
+- **Latency, measured on the Mac M2** (`outputs/latency/`; synthetic 1080p30 5 s clips with painted
+  boxes, 10 timed clips; **not the deployment GPU**):
+
+  | Run | Model, device, pose batch | p50 | p95 | Peak RSS |
+  |---|---|---|---|---|
+  | `20261204-125429` | fusion_tiny, CPU, batch 16 | 2.75 s | 2.84 s | 1664 MB |
+  | `20261204-125521` | fusion_tiny, CPU, batch 4 | 2.79 s | 2.91 s | 929 MB |
+  | `20261204-125644` | TimeSformer-K400 fusion, CPU, batch 4 | 3.48 s | 3.79 s | 1537 MB |
+  | `20261204-125742` | TimeSformer-K400 fusion, MPS, batch 4 | 1.64 s | 1.67 s | 1407 MB |
+
+  Pose detection is the largest stage: 2.5–2.6 s on CPU, 1.07 s on MPS. On MPS the TimeSformer
+  model takes 0.27 s. `pose_batch: 4` became the live default because it uses 44 % less memory for
+  +1.3 % latency.
+- Gate: ruff + mypy clean, **256 tests pass** (23 new: 17 inference, 1 pose regression, 4 resize
+  geometry, 1 segmentation re-score).
+- Not measured: latency on the lab RTX 3060 (2 s target); the trend rule's and cooldown's
+  sensitivity and alert burden (no labelled serial data); anything on real or mock-ED footage.
+
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
@@ -265,5 +322,14 @@ from synthetic data and is a pipeline test only.
   draw the entrance polygon and ROI for each camera; check `min_fg_frac`, `track_buffer_s` and
   `stride`; then measure arrival recall/precision, ID switches and `detector_call_share` against
   hand-marked arrivals.
-- XAI sheets obscure whole frames for non-synthetic data until M10 provides frame indices and
-  letterbox geometry for exact face blur (ADR-038).
+- XAI sheets obscure whole frames for non-synthetic data. M10 now provides frame indices and
+  `video_geometry` in `Prediction.meta` (`resize_geometry`); using them for exact face blur on sheets is
+  still to do (ADR-038).
+- Latency on the lab RTX 3060 is not yet measured: `scripts/benchmark_latency.py --run <run> --device cuda`.
+  If the 2 s target is missed, start with pose (largest stage; ADR-045).
+- Alert settings (trend δ 0.15, 30 min cooldown, margin 0.10) are unvalidated. Agree them with the
+  clinical supervisors and measure alert burden on mock-ED (ADR-046).
+- M11 must call `LiveTriage.check_overdue` on a timer (it currently runs only when clips arrive) and
+  persist `TriageEvent`s.
+- ultralytics 8.4 logs a "'half' is deprecated" warning on every pose call (from the M4 backend passing
+  `half=`). It is harmless but noisy in live logs; pass `half` only when true.

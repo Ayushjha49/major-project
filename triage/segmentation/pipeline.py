@@ -10,6 +10,11 @@
                                                                       │
                                                   ClipRecorder.push(frame, boxes) ─► clips/*.mp4 + *.boxes.npz
 
+Re-scoring (M10, off by default): with ``rescore.every_s`` set, each arrived track that is still
+tracked gets a new clip (``reason="rescore"``, no pre-roll) every ``every_s`` seconds after its
+previous clip started. ``on_segment`` is called with each finished clip, so the live inference loop
+(``triage.inference.live``) can score it at once instead of waiting for the end of the stream.
+
 Outputs in ``out_dir``: ``clips/``, ``segments.csv`` (one row per :class:`ClipSegment`), and
 ``segmentation.json`` (provenance: data source, camera, capture, every setting, detector, git revision,
 and counts such as how often the gate let the detector run).
@@ -24,6 +29,7 @@ from __future__ import annotations
 import csv
 import json
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
@@ -99,6 +105,7 @@ class Segmenter:
         data_source: str,
         camera: str | None = None,
         run_tag: str | None = None,
+        on_segment: Callable[[ClipSegment], None] | None = None,
     ) -> SegmentationResult:
         out_dir = Path(out_dir)
         check_output_location(out_dir, data_source)
@@ -123,6 +130,12 @@ class Segmenter:
         )
         keep_history = buffer.maxlen + recorder.length
         judged: set[int] = set()
+        every_s = (self.cfg.get("rescore") or {}).get("every_s")
+        rescore_frames = None if every_s is None else max(1, int(round(float(every_s) * fps)))
+        if rescore_frames is not None and rescore_frames < recorder.length:
+            raise ValueError("rescore.every_s must be at least the clip length")
+        last_clip: dict[int, tuple[int, int]] = {}  # arrived track → (entry frame, last clip start)
+        emitted = 0
         counts = {
             "frames": 0,
             "processed": 0,
@@ -131,6 +144,7 @@ class Segmenter:
             "tracks_confirmed": 0,
             "arrivals": 0,
             "not_arrivals": 0,
+            "rescore_clips": 0,
         }
         t0 = time.perf_counter()
         det_time = 0.0
@@ -160,12 +174,30 @@ class Segmenter:
                         counts["arrivals"] += 1
                         log.info("arrival: track %d first seen at frame %d", tr.track_id, tr.start_frame)
                         recorder.start(tr.track_id, tr.start_frame, tr.history, buffer)
+                        last_clip[tr.track_id] = (tr.start_frame, recorder.active[-1].start)
                     else:
                         counts["not_arrivals"] += 1
+                if rescore_frames is not None:
+                    recording = {r.track_id for r in recorder.active}
+                    for tid in matched:  # only tracks seen in this frame: the clip must show the person
+                        if tid in last_clip and tid not in recording:
+                            entry, last = last_clip[tid]
+                            if frame.index - last >= rescore_frames:
+                                recorder.start(tid, entry, {frame.index: matched[tid]}, buffer,
+                                               reason="rescore", clip_start=frame.index)  # fmt: skip
+                                last_clip[tid] = (entry, frame.index)
+                                counts["rescore_clips"] += 1
                 if counts["processed"] % max(1, int(fps)) == 0:
                     tracker.prune_history(frame.index - keep_history)
             recorder.push(frame, matched)
+            if on_segment is not None:
+                for seg in recorder.completed[emitted:]:
+                    on_segment(seg)
+            emitted = len(recorder.completed)
         recorder.close()
+        if on_segment is not None:
+            for seg in recorder.completed[emitted:]:
+                on_segment(seg)
         elapsed = time.perf_counter() - t0
 
         segments = recorder.completed

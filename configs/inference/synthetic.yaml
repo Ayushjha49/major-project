@@ -1,0 +1,14 @@
+# Pipeline test on the synthetic deterioration scene (scripts/live.py --demo). NOT for real footage.
+# Merged over default.yaml. Times are shortened so a 30 s scene shows several re-scores.
+engine:
+  device: cpu
+  pose_config: null
+  pose_backend: {name: blob_skeleton}       # synthetic scenes only (triage.inference.synthetic)
+  pose_sampler: {name: fixed_rate, target_fps: 15}
+rescore:
+  interval_s: 3.0
+  window_s: 60.0
+alerts:
+  dismiss_cooldown_s: 30.0
+live:
+  threaded: false

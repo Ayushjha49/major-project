@@ -359,3 +359,62 @@ holds another source's segments, is refused. (ADR-039, ADR-004)
 **Q: Are the clips de-identified?**
 They are raw footage in the access-controlled store, like all training data. Face blur applies when
 footage leaves that store (exports, figures). (ADR-014)
+
+## M10 — Live inference, re-scoring every 5 minutes, alerts
+
+**Q: How does a patient get re-scored every 5 minutes?**
+Segmentation keeps tracking everyone who arrived. While a person stays in view, it cuts a new 5 s
+clip of them every 5 minutes (`reason="rescore"`). Each clip is scored as soon as it is cut, and the
+score is added to that track's history. If a track is not scored for 7.5 minutes (it left the camera
+view, or the tracker gave the person a new ID), the system reports "re-score overdue" instead of
+showing the old score as current. (ADR-044)
+
+**Q: What exactly triggers an alert?**
+Two rules. (1) Calibrated p_RED ≥ τ, the threshold chosen on validation for 85 % RED sensitivity. Its
+clip-level performance is what we evaluate. (2) p_RED rising by 0.15 or more within 30 minutes while
+still below τ. This is a prompt to look again. We have no labelled serial data, so its accuracy is
+not yet measured, and we say so. (ADR-046)
+
+**Q: Can the system change a patient's triage category by itself?**
+No. Every alert is PENDING until a nurse, identified by ID, confirms or dismisses it. An alert stays
+pending even if the score falls or the patient walks away. Every decision, including the alerts we
+held back and why, is written to an append-only log. (ADR-046)
+
+**Q: Won't nurses be flooded with alerts?**
+Each patient has one card. New scores update it, and a stronger reason escalates the same card.
+After a nurse dismisses an alert, the same reason is held back for 30 minutes, unless the patient
+gets clearly worse (p_RED 0.10 higher, or crossing τ). The real alert burden is not yet measured;
+we will measure alerts per hour on mock-ED with the decision-curve and alert-burden metrics.
+
+**Q: How do you make sure the live system sees the same input as in training?**
+The engine calls the same preparation functions as training (frame sampling, resizing, pose
+normalisation, pose features), and the same decision rule as the evaluation (p_RED ≥ τ). A test
+checks that, for the same clip, the engine's model input equals the training dataset's. We also found
+and fixed a mismatch this way: pose-cache features used the video fps instead of the keypoint rate
+(ADR-043). (ADR-045)
+
+**Q: Why run pose twice, once for tracking and again for scoring?**
+Tracking runs YOLO at confidence 0.1 on every processed frame (ByteTrack needs low-score boxes).
+The model was trained on pose extracted at confidence 0.25 and 15 fps. Feeding it the tracking poses
+would quietly change its input. The cost is real: pose is the largest stage of our latency, so it is
+the first thing to optimise if the GPU misses the target. Any such change means rebuilding the
+training pose cache with the same settings. (ADR-045)
+
+**Q: Does it meet the 2-second target?**
+Not yet measured on the target GPU. On the development Mac M2, the full TimeSformer + pose pipeline
+on 1080p, 30 fps, 5 s clips took p50 3.48 s / p95 3.79 s on CPU and p50 1.64 s / p95 1.67 s on the
+M2 GPU (MPS). Pose detection is the largest share (1.07 s of 1.64 s on MPS). The lab RTX 3060
+measurement will be done with `scripts/benchmark_latency.py --device cuda`. (`outputs/latency/`)
+
+**Q: Could a model trained on synthetic or mock data be used on real patients by mistake?**
+No. Each model carries the data sources it was calibrated on. The live loop refuses (`DeploymentError`)
+to run a non-PAHS model on a PAHS stream. Any prediction where either the model or the stream is
+not PAHS carries the "PIPELINE TEST — NOT RESEARCH RESULTS" watermark. (ADR-046, ADR-004)
+
+**Q: How was the re-scoring tested without patients?**
+On a synthetic scene: a person walks in, stands, then slowly slumps to lying. Real segmentation
+cuts the arrival clip and re-score clips, and the real engine scores them with a small posture
+model fitted on synthetic data. The test checks four things: the score rises across re-scores, one
+alert card appears, it stays pending to the end, and only a named nurse can close it. A control scene
+without the slump raises nothing. This tests the software, not clinical skill.
+

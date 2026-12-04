@@ -146,7 +146,9 @@ evaluation.
 everything else (mock-ED volunteers, PAHS patients) is fully obscured unless `show_frames: true`
 is set, and that choice is recorded in `xai.json`. The maps are computed on the real frames either
 way. Placing the face blur exactly in the letterboxed frames needs the frame indices and letterbox
-geometry, which the dataset does not return yet (M10).
+geometry. Since M10 the engine records both in `Prediction.meta` (`video_frame_indices`,
+`video_geometry` from `preprocess.spatial.resize_geometry`). The sheets do not use them yet, so frames
+stay fully obscured (open item).
 
 ## Measured (synthetic, pipeline test, not results)
 `make smoke` (`outputs/smoke/20261204-115843/`) explains 4 validation clips each for `fusion_tiny`
@@ -180,7 +182,7 @@ randomising the head + last 2 blocks is
 
 ## Limitations
 * Maps are at token resolution (14 × 14 per frame for the base model) and in model-input
-  coordinates; mapping them to the raw camera frame needs the letterbox geometry (M10).
+  coordinates; `resize_geometry` (M10) maps between them and the raw camera frame (not yet applied to sheets).
 * All methods explain the **model**, including its mistakes and shortcuts (e.g. a background
   object that correlates with RED in one camera). That is their use in error analysis. Agreement
   between methods is not ground truth.

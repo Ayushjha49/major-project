@@ -53,7 +53,7 @@ def _cfg(**over):
         "clip": {"length_s": 5.0, "pre_roll_s": 1.0, "format": "mp4"},
     }
     for k, v in over.items():
-        cfg[k] = {**cfg[k], **v} if isinstance(v, dict) else v
+        cfg[k] = {**cfg.get(k, {}), **v} if isinstance(v, dict) else v
     return cfg
 
 
@@ -368,3 +368,33 @@ def test_yolo_detector_keeps_low_score_boxes():
     boxes, scores = det(img, 0)
     assert boxes.shape[1] == 4 and len(boxes) >= 4 and scores.min() >= 0.1
     assert det.describe()["backend"]["conf"] == 0.1
+
+
+def test_rescore_clips_every_interval_with_callback(rng, tmp_path):
+    """M10: an arrived track still in view gets a re-score clip every ``rescore.every_s`` (no pre-roll),
+    and each finished clip is handed to ``on_segment`` while the stream is still running."""
+    scene = make_entrance_scene(200, [ScenePerson(10, -14, 100, 2.0, stop_frame=40)], fps=FPS)
+    boxes, scores = truth_detections(scene, rng)
+    seen: list[tuple[str, int]] = []
+    seg = Segmenter(
+        _cfg(clip={"length_s": 2.0}, rescore={"every_s": 3.0}), detector=ScriptedDetector(boxes, scores)
+    )
+    res = seg.run(ArraySource(scene.frames, FPS), tmp_path, "synthetic", run_tag="r",
+                  on_segment=lambda s: seen.append((s.clip_id, len(seen))))  # fmt: skip
+    entry, *rescores = sorted(res.segments, key=lambda s: s.frame_start)
+    assert (
+        entry.reason == "entry"
+        and len(rescores) >= 5
+        and res.summary["counts"]["rescore_clips"] == len(rescores)
+    )
+    starts = [entry.frame_start] + [s.frame_start for s in rescores]
+    assert all(b - a == 30 for a, b in zip(starts, starts[1:], strict=False))
+    for s in rescores:
+        assert s.reason == "rescore" and s.track_id == entry.track_id and s.entry_frame == entry.entry_frame
+        assert s.num_frames == 20 or "truncated" in s.flags  # the stream may end inside the last clip
+        assert "short_pre_roll" not in s.flags and s.track_coverage == 1.0
+    assert [c for c, _ in seen] == [s.clip_id for s in res.segments]  # every clip, in completion order
+    with pytest.raises(ValueError, match="at least the clip length"):
+        Segmenter(_cfg(rescore={"every_s": 1.0}), detector=ScriptedDetector(boxes, scores)).run(
+            ArraySource(scene.frames, FPS), tmp_path / "x", "synthetic"
+        )
