@@ -4,9 +4,10 @@
 
 ```
  CCTV (entry + overhead, 1080p30)
-   │  capture/      frame iterator from RTSP / file / webcam, rolling buffer
+   │  capture/      Frame iterator (RGB, t, wall time) from file / RTSP / webcam; rolling 3 s buffer
    ▼
- segmentation/      MOG2 motion gate → YOLO person detection → ByteTrack IDs → 5 s clip per track
+ segmentation/      MOG2 gate (skip detector on an empty scene) → YOLOv8n-pose boxes (conf 0.1) → ByteTrack IDs
+                    → arrival = new track first seen in the entrance zone → 5 s clip (1 s pre-roll) + box sidecar
    ▼
  preprocess/        sample frames (8 uniform/random-segment for video, 15 fps for pose); letterbox or person-crop
                     to 224²; normalise → float32 T×C×H×W (numpy); face blur only for exported footage
@@ -54,12 +55,16 @@
 | `calibration` | validation logits, labels, split labels (must all be `val`) | `CalibrationResult`: temperature T, RED threshold τ (+ stability info), `calibration.json` | core, evaluation (no torch) |
 | `xai` | model, `ModelBatch` (+ temperature) | `Explanation` per clip: video maps (Grad-CAM, gradient-weighted rollout, rollout), pose attribution (IG, occlusion), modality occlusion; permutation importance for classical; sanity check; sheets | models, core; evaluation (figure style), preprocess (frame obscuring) |
 | `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; explanations of a run (`explain_run`); `make smoke` runs data → training → calibration → evaluation → explanations in one command | core, data, training, calibration, evaluation, models, pose, xai |
-| `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
+| `capture` | video file / live stream | `Frame` iterator (RGB, t, wall time); `FrameBuffer` | core, data (video I/O), OpenCV |
+| `segmentation` | `Frame`s | one 5 s clip per arrival + box sidecar; `ClipSegment`s (`segments.csv`), `segmentation.json` | core, capture, pose (detector backend; torch only when `yolo_pose` is built), scipy, OpenCV |
 | `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
 | `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
 
 `calibration` sits below `training` in the pipeline but has no torch dependency, so `training`
 calls it and the inference engine (M10) reuses it.
+
+`segmentation` writes `ClipSegment`s, not manifest rows. A data adapter links them to patients
+through the EMR. The box sidecar is pose's `target_box` (ADR-018, ADR-042).
 
 Frame samplers are built by `preprocess` and injected into `data.ClipDataset`; `data` never
 imports `preprocess` (ADR-011).

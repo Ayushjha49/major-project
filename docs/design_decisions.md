@@ -455,3 +455,83 @@ the methods on a toy task, not the real model.
 
 **Consequences.** Sheets of mock-ED or PAHS clips are less readable (heatmaps over a blurred
 frame). Revisit in M10 with face boxes.
+
+## ADR-039 Motion gate saves compute only on an empty scene; clips keep their data source
+**Context.** The proposal puts MOG2 at the entrance to detect arrivals. Background subtraction
+alone cannot follow one person, and a person who stops moving fades into the MOG2 background.
+**Decision.**
+1. MOG2 is a **gate for the detector**, not the arrival detector. The gate is open during warm-up,
+   opens on motion (≥ `min_fg_frac` of the ROI for 2 frames), stays open `hold_s` after motion,
+   and stays open while any track is tracked or lost. Arrivals come from the tracker (ADR-042).
+2. Shadows count as background. Lighting changes are counted (`global_change`) but have no other
+   effect.
+3. Segmentation output carries its data source. Writing clips of one source into
+   `data/<other source>/`, or into a folder that holds another source's segments, raises
+   `SourceLocationError`.
+
+**Why.** If the gate closed while someone stood still, their track would end and restart, which
+could count as a second arrival. Keeping it open while anyone is tracked means it saves work only
+when the doorway is empty, which is where most of the saving is (nights, quiet hours). Source
+separation must hold for clips as well as manifests (ADR-004).
+**Consequences.** How much compute the gate saves on the real entrance is **not yet measured**
+(`detector_call_share` in `segmentation.json` will show it on mock-ED).
+
+## ADR-040 ByteTrack implemented in the project (numpy + scipy), checked against ultralytics
+**Context.** The plan was to use the ByteTrack wrapper in ultralytics. Importing
+`ultralytics.trackers` needs the `lap` package. Because ultralytics has `YOLO_AUTOINSTALL` on by
+default, the import **silently ran pip and installed `lap` into the project environment** (seen in
+M9; `lap` has since been removed). The wrapper also expects ultralytics' internal `Results` objects,
+whose interface has changed between versions (`BYTETracker(args, frame_rate)` → `BYTETracker(args)`
+in 8.4).
+**Decision.** Our own ByteTrack (`segmentation/tracker.py`, about 200 lines): the paper's algorithm
+and defaults (high 0.5, low 0.1, new 0.6, match 0.8). The reference's `lapjv` cost-limit matching
+is reproduced with `scipy.optimize.linear_sum_assignment` on the extended cost matrix. On purpose,
+it differs in three places:
+(a) an ID is given when a track is confirmed, not when it is born, so IDs are consecutive and
+one-frame false positives use none;
+(b) the lost-track buffer is in seconds, so it is independent of fps and stride;
+(c) each track keeps the stream index of every matched box, which the clipper needs.
+The pose backend now sets `YOLO_AUTOINSTALL=false` (if not already set), so a missing package fails
+loudly instead of changing the environment.
+**Check.** `scripts/check_bytetrack_reference.py` (lap installed temporarily) runs 20 synthetic
+scenarios (`outputs/segmentation_checks/20261204-122800/`). The same 6,531 detections were output by
+both trackers, and their IDs mapped one-to-one in every scenario.
+**Why.** The tracker is a core component, so it should be testable, stable across library updates
+and free of hidden installs. It also removes one AGPL component from a future deployment
+(ADR-023), although YOLO itself still is one.
+**Consequences.** We maintain the tracker ourselves. The reference check is the guard: re-run it if
+the tracker changes.
+
+## ADR-041 The detector runs at confidence 0.1 when it feeds the tracker
+**Context.** The pose config uses YOLO confidence 0.25. ByteTrack's second association step
+matches tracks to boxes scoring between 0.1 and 0.5.
+**Decision.** The `yolo_pose` detector in segmentation sets `conf` = `track_low_thresh` = 0.1. The
+pose extraction config keeps 0.25.
+**Why.** At 0.25 the detector would drop exactly the boxes the second step exists for (partly hidden
+people), and ByteTrack would silently reduce to a one-stage tracker. A unit test shows the effect:
+an occluded person keeps their ID with low-score matching and gets a new ID without it.
+**Consequences.** More low-score boxes reach the tracker. They cannot start tracks (new tracks need
+≥ 0.6), so no false arrivals come from them.
+
+## ADR-042 Arrival = new track first seen in the entrance zone; one fixed 5 s clip with 1 s pre-roll
+**Decision.**
+1. A confirmed track that was matched in ≥ 3 processed frames, and whose first box's bottom centre
+   lies in the entrance polygon (per camera, normalised), is an arrival. It is judged once.
+2. Its clip starts 1 s before the first detection (from a 3 s rolling buffer) and lasts exactly
+   5 s. It is streamed to disk with a box sidecar (the person's detected boxes, NaN where unknown,
+   interpolated only across `stride` gaps).
+3. Segmentation writes `ClipSegment`s (`segments.csv`), not manifest rows. The data adapter adds the
+   patient and label through the EMR.
+
+**Why.**
+1. The first position separates people walking in from people already inside. The feet stay in
+   the doorway even when the body is cut off by the frame edge. Three frames reject flicker.
+2. The pre-roll covers the confirmation delay and shows the person walking in. A fixed length keeps
+   clips comparable and matches the proposal's 5 s unit. The sidecar lets pose follow the tracked
+   person (`target_box`, ADR-018) instead of guessing.
+3. Segmentation cannot know who the patient is or what happened to them. Writing labels there would
+   mix two jobs and invite guessing.
+
+**Consequences.** Relatives and staff who walk in also get clips; linkage filters them. Track
+coverage is at most 0.8 by design, because the pre-roll comes before the first detection. Arrival
+recall and precision on real footage are **not yet measured**.

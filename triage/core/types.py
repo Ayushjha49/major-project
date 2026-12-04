@@ -226,3 +226,43 @@ class ModelOutput:
     logits: Any
     aux_logits: dict[str, Any] = field(default_factory=dict)
     embedding: Any | None = None
+
+
+@dataclass
+class ClipSegment:
+    """One clip cut from a continuous recording or live stream by ``triage.segmentation``: the contract
+    between segmentation and its consumers (source adapters, the inference engine).
+
+    Not a manifest row: it has no patient id or label. A source adapter links it to the EMR
+    (by camera and time) and only then writes manifest rows.
+
+    frame_start / frame_end: stream frame indices, end exclusive; ``t_start`` / ``t_end`` the same in
+                 seconds from the start of the stream (the manifest's ``t_start`` / ``t_end``).
+    entry_frame: stream frame where the track was first detected (the arrival moment).
+    wall_start:  ISO time of ``frame_start`` if the stream's wall clock is known, else None.
+    boxes_path:  ``.npz`` with the tracked person's box per clip frame (pixels, NaN when unknown); this
+                 is the ``target_box`` for pose subject selection (ADR-018).
+    track_coverage: share of clip frames with a box for this track.
+    flags:       quality notes, e.g. "short_pre_roll", "truncated", "low_coverage".
+    """
+
+    clip_id: str
+    track_id: int
+    camera: str
+    source: str
+    video_path: str
+    boxes_path: str
+    frame_start: int
+    frame_end: int
+    fps: float
+    t_start: float
+    t_end: float
+    entry_frame: int
+    reason: str = "entry"
+    wall_start: str | None = None
+    track_coverage: float = 0.0
+    flags: list[str] = field(default_factory=list)
+
+    @property
+    def num_frames(self) -> int:
+        return self.frame_end - self.frame_start

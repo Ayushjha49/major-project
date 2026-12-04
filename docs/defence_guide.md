@@ -287,3 +287,75 @@ No. They show what the model used, including its shortcuts and mistakes, which i
 for error analysis. On the dashboard they are an aid to judge whether to trust an alert, never a
 clinical reason. How the maps behave on the real model and patients is not yet measured.
 
+
+## M9 — Entrance segmentation (MOG2, ByteTrack, 5 s clips)
+
+**Q: The proposal says MOG2 detects arrivals. Why do you also need a detector and a tracker?**
+MOG2 only says which pixels changed. It cannot tell one person from two, cannot follow a person,
+and slowly absorbs someone who stands still into the background. We use it as a cheap gate that
+decides whether to run the person detector. Arrivals come from tracks: a new person first seen in
+the doorway. (ADR-039, ADR-042)
+
+**Q: Doesn't a closed gate lose a patient who sits still in the waiting area?**
+No. The gate stays open as long as anyone is tracked or recently lost. It closes only when the
+scene is empty and still. If it closed on a still patient, their track would end and restart later
+as a false "new arrival". (ADR-039)
+
+**Q: How much compute does the gate save?**
+On the real entrance: not yet measured. Every run records how often the detector ran
+(`detector_call_share`), so the first mock-ED recordings will give the number. In a synthetic unit
+test (200 frames at 10 fps, one person walking in at frame 120), the detector ran on 38 % of the
+frames. That only shows that the mechanism works.
+
+**Q: What does ByteTrack do differently from a simple IoU tracker?**
+Two things. A Kalman filter predicts where each person will be in the next frame, so a walking person
+is matched after being missed for a few frames. And it uses low-confidence detections in a second
+matching step: a patient half-hidden behind a nurse is often detected with a low score. Using those
+boxes for existing tracks keeps the ID, and since they never start new tracks, their false positives
+do no harm. A unit test shows an occluded person keeping their ID only when this step is on.
+
+**Q: Why did you write your own ByteTrack instead of using ultralytics'?**
+Importing the ultralytics tracker silently installed a package (`lap`) into our environment through
+its auto-install feature. Its interface has also changed between versions. Our version is about
+200 lines, uses scipy, and has unit tests. We checked it against the ultralytics tracker on
+identical detections in 20 synthetic scenarios: the same 6,531 detections were tracked and the IDs
+matched one-to-one in all of them. We also switched ultralytics' auto-install off. (ADR-040)
+
+**Q: Why does the tracker use YOLO confidence 0.1 when pose uses 0.25?**
+ByteTrack's second step needs boxes scoring between 0.1 and 0.5. At 0.25 most of them would be
+removed and ByteTrack would quietly become a one-stage tracker. Low-score boxes cannot start tracks
+(that needs 0.6), so they cannot create false arrivals. (ADR-041)
+
+**Q: How do you decide that someone is an arrival, and not a nurse walking past?**
+A new track counts as an arrival if the feet of its first box are inside the entrance polygon
+drawn for that camera, and it was seen in at least 3 frames. People first seen inside the room do
+not count. A relative or staff member who walks in from outside *is* counted; the system cannot
+know who the patient is. Linking the clip to a patient is done through the EMR or by the nurse.
+(ADR-042)
+
+**Q: What happens when two people cross?**
+Without appearance features, IoU tracking can swap or split IDs when people overlap closely. In
+our synthetic check, 8 of 20 scenarios had more IDs than people, identically in our tracker and
+the reference. A split matters for clip cutting only if the new track starts inside the entrance
+zone. In the gate test with a crossing, each clip's boxes stayed on the correct person. On real
+footage the ID-switch rate is not yet measured.
+
+**Q: Why does each clip start 1 s before the person is detected?**
+A track is confirmed only after several frames, and the clip should show the person walking in.
+A 3 s rolling buffer keeps the recent frames so the clip can start in the past. The clip is always
+5 s long (the proposal's unit). If the buffer no longer holds the planned start, the clip is
+flagged `short_pre_roll` rather than silently shortened. (ADR-042)
+
+**Q: How does pose know which of several people in a clip is the patient?**
+The clipper saves the tracked person's box for every clip frame. Pose extraction picks, per frame,
+the detection overlapping that box most (`target_box`). It no longer has to guess the dominant
+person. A unit test with two people in view checks that it picks the tracked one.
+
+**Q: Can synthetic or mock clips end up in the PAHS data?**
+No. Every segmentation run needs a `--source`, which is written into each clip record and into the
+run's provenance file. Writing into another source's data folder, or into a folder that already
+holds another source's segments, is refused. (ADR-039, ADR-004)
+
+**Q: Are the clips de-identified?**
+They are raw footage in the access-controlled store, like all training data. Face blur applies when
+footage leaves that store (exports, figures). (ADR-014)
