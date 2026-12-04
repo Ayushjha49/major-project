@@ -39,8 +39,9 @@ class Registry(Generic[T]):
         return self._items[name]
 
     def build(self, cfg: Mapping[str, Any] | Any, **extra: Any) -> T:
-        """Build from a mapping with a ``name`` key; remaining keys become kwargs."""
-        params = dict(_to_dict(cfg))
+        """Build from a mapping with a ``name`` key; remaining keys become kwargs. Keys starting with
+        ``_`` are bookkeeping added by ``load_config`` (e.g. ``_source``) and are skipped."""
+        params = {k: v for k, v in dict(_to_dict(cfg)).items() if not str(k).startswith("_")}
         name = params.pop("name", None)
         if name is None:
             raise KeyError(f"{self.kind} config needs a 'name' key, got keys {list(params)}")

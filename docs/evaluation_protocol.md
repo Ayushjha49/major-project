@@ -7,6 +7,8 @@ reproducible.
 ## 1. Rules that protect validity
 1. **Test set touched once.** Model selection, early stopping, temperature scaling and the RED
    threshold τ all use the **validation** split. The test split is used only for the final report.
+   Enforced in code since M6: training loads only train and val, and `fit_calibration` raises
+   `SplitError` on any non-validation row (`docs/modules/calibration.md`).
 2. **Patient-level everything.** Splits are by patient (ADR-006), and CIs come from a
    patient-level (cluster) bootstrap.
 3. **Provenance guard.** Only `source = pahs` data gives research results; anything else is

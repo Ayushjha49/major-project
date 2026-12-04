@@ -1,0 +1,26 @@
+# The proposal's three-phase fine-tuning (Table 3), mapped to video_blocks (models.freeze).
+#   phase 1  frozen backbone, LR 1e-3     (heads + pose encoder learn)
+#   phase 2  last 4 of 12 blocks, LR 1e-5
+#   phase 3  everything, LR 1e-6
+# The proposal adds the pose stream in phase 3; here the fusion model has it from phase 1, and the
+# "pose added late" variant is an ablation (ADR-032). It also oversamples RED 5x in phase 3; that is
+# NOT done here because the loss already weights classes (ADR-026/031).
+# Epoch counts are not given in the proposal: placeholders, to be set from validation curves.
+phases:
+  - {name: phase1_frozen,  epochs: 10, lr: 1.0e-3, head_lr: 1.0e-3, video_blocks: 0}
+  - {name: phase2_partial, epochs: 10, lr: 1.0e-5, head_lr: 1.0e-4, video_blocks: 4}
+  - {name: phase3_full,    epochs: 5,  lr: 1.0e-6, head_lr: 1.0e-5, video_blocks: -1}
+batch_size: 4                 # TimeSformer-base on a 12 GB GPU; raise grad_accum for a larger effective batch
+grad_accum: 4
+weight_decay: 0.05
+scheduler: cosine
+warmup_frac: 0.1
+grad_clip: 1.0
+amp: true
+device: auto
+num_workers: 4
+oversample: null
+allow_stacked_imbalance: false
+early_stopping: {monitor: macro_auc, patience: 4, min_delta: 0.001}
+deterministic: false
+max_steps_per_epoch: null

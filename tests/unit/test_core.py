@@ -62,6 +62,7 @@ def test_registry_accepts_omegaconf():
     reg: Registry[dict] = Registry("f")
     reg.register("d")(lambda **kw: kw)
     assert reg.build(OmegaConf.create({"name": "d", "k": [1, 2]})) == {"k": [1, 2]}
+    assert reg.build({"name": "d", "k": 1, "_source": "file"}) == {"k": 1}  # config bookkeeping skipped
 
 
 # ---------- config ----------

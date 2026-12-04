@@ -327,3 +327,51 @@ family of model (histogram-based gradient-boosted trees, as in LightGBM), handle
 and ran without problems alongside PyTorch in 3 of 3 runs. XGBoost was removed from the `ml` extra.
 **Consequences.** One dependency fewer. The baseline is reported as "gradient-boosted trees
 (scikit-learn)". All-NaN training features are dropped because the binning step cannot handle them.
+
+## ADR-031 Imbalance guard: class-level corrections may not be stacked without an explicit flag
+**Context.** ADR-026 chose one imbalance correction by default and left enforcement to M6. The
+proposal's phase 3 combines class weights (RED 5) with 5× RED oversampling.
+**Decision.** Training counts two class-level corrections: non-uniform loss class weights (focal
+`alpha`, CE `weight`, including the composite loss's terms) and non-uniform oversampling (classes
+not listed count as 1, so `{RED: 5}` is non-uniform). If both are present the run stops with
+`ImbalanceConfigError` before anything is built, unless `train.allow_stacked_imbalance: true`, in
+which case it is logged and recorded in `run.json`. Focal γ is recorded but not counted.
+**Why focal γ is not counted.** α and oversampling multiply RED's weight by a fixed class factor
+(5 × 5 ≈ 25). γ weights each example by how badly it is predicted, whatever its class, and its
+effect shrinks as the model improves.
+**Found by test.** The first version treated `{RED: 5}` as uniform (one value) and let the
+proposal's own combination through; the guard now compares all three class factors.
+
+## ADR-032 Staged fine-tuning details
+**Decision.**
+* Phases come from config (`video_blocks`, `lr`, `head_lr`). The proposal's Table 3 is
+  `train/timesformer_phases.yaml`: 0 / 4 / all blocks at LR 1e-3 / 1e-5 / 1e-6.
+* New layers (pose encoder, heads) get their own, larger learning rate.
+* Early stopping and the best checkpoint use the validation monitor only. At the end of each
+  phase the best weights so far are restored, so the next phase starts from the best model.
+* The pose stream trains from phase 1. The proposal adds it only in phase 3; "pose added late" is
+  kept as an ablation (a pose-free model in phases 1–2 is `video_net`).
+* The epoch counts are placeholders; the proposal does not give any.
+
+**Why.** Training the pose stream throughout gives the fused head time to learn to use it.
+Restoring the best weights stops an over-fitted end of phase 1 from being the starting point of
+phase 2.
+
+## ADR-033 Calibration: one temperature, then τ, on validation only, with stability flags
+**Decision.** Temperature scaling (1 parameter, NLL on validation), then τ on the *calibrated*
+probabilities (ADR-008). `fit_calibration` refuses any non-validation row (`SplitError`).
+Degenerate temperature fits (validation perfectly separated, or an optimum on the search bound)
+are flagged. τ carries its validation RED count, a Wilson CI and `stable: false` below 20 RED
+clips. Classical models are calibrated the same way, using log-probabilities as logits.
+**Why.** One parameter cannot overfit a small validation set; NLL is a proper scoring rule;
+argmax is unchanged. τ must be chosen after scaling because scaling changes p_RED differently from
+clip to clip. With few RED cases, τ is a coarse estimate and the report must say so.
+**Consequences.** Class- or subgroup-specific miscalibration is not corrected; it is reported.
+
+## ADR-034 Checkpoints reproduce an uninterrupted run exactly
+**Decision.** `last.pt` stores model, optimiser, scheduler, scaler, history, early-stopping state
+and all RNG states (torch, CUDA, numpy, python, loader generator, frame sampler). It is written
+atomically. `stop_after` allows time-limited jobs. `best.pt` holds weights only.
+**Why.** The lab GPU is shared; jobs will be interrupted. If a resumed run differed from an
+uninterrupted one, results would depend on scheduling accidents. A unit test checks equality on
+CPU. (GPU kernels can still be non-deterministic unless `deterministic: true`.)

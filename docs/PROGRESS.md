@@ -14,9 +14,9 @@ from synthetic data and is a pipeline test only.
 | 2 | `triage/evaluation` (metrics, CIs, calibration, clinical, subgroups, errors, compare, plots, report) | ✅ done | +20 tests (72 total) | `modules/evaluation.md`, `evaluation_protocol.md`, ADR-008, 009 |
 | 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
 | 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done | +25 tests (127 total) | `modules/pose.md`, ADR-016…023, `defence_guide.md` |
-| 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done — awaiting review | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
-| 6 | `triage/training` + `triage/calibration` | ⏭ next (after review) | — | — |
-| 7 | End-to-end synthetic experiment (`make smoke`) | pending | — | — |
+| 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
+| 6 | `triage/training` + `triage/calibration` (phased training, checkpoints/resume, imbalance guard, temperature scaling, RED threshold τ) | ✅ done — awaiting review | +19 tests (183 total) | `modules/training.md`, `modules/calibration.md`, ADR-031…034, `defence_guide.md` |
+| 7 | End-to-end synthetic experiment (`make smoke`) | ⏭ next (after review) | — | — |
 | 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | pending | — | — |
 | 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | pending | — | — |
 | 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | pending | — | — |
@@ -118,9 +118,31 @@ from synthetic data and is a pipeline test only.
   skip automatically when they are not cached).
 - No model has been trained; there are no performance numbers (M6–M7).
 
+### 2026-12-04 — M6 training and calibration
+- No new packages.
+- Built:
+  - `triage/calibration` (no torch): temperature scaling, RED threshold τ with stability flags,
+    a split guard (`SplitError`) and `calibration.json`.
+  - `triage/training`: phased AdamW training with two learning rates, warmup + cosine, AMP on
+    CUDA, gradient accumulation and clipping, validation-only early stopping, atomic checkpoints
+    with exact resume, oversampling, and the **imbalance guard (M5 open item, ADR-031)**.
+  - `run_experiment`, `scripts/train.py`; configs `train/default`, `train/timesformer_phases`,
+    experiments `smoke_synthetic` (updated) and `timesformer_pose`.
+- `core.registry` now skips `_`-prefixed config keys (`_source` added by `load_config`).
+- Bugs found by tests and fixed:
+  - the imbalance guard read `{RED: 5}` as uniform and let the proposal's stacked combination
+    through;
+  - a temperature fit on perfectly separated validation data returned an arbitrary T, now flagged
+    `degenerate`.
+- Pipeline checks on synthetic data (watermarked, not results), in `outputs/runs/`:
+  - `smoke_synthetic/20261204-105900`: pose model, 3 epochs, MPS.
+  - `timesformer_pose/20261204-105905`: the real TimeSformer-K400 fusion model through all three
+    phases, 2 steps each. Trainable parameters 259,846 → 40,430,854 → 121,518,598.
+  - Both flag τ as unstable: 3 RED clips in synthetic validation.
+- Gate: ruff + mypy clean, **183 tests pass** (19 new).
+- Not measured: training memory and speed on the lab GPU; any performance.
+
 ## Open items / risks
-- M6 should refuse configs that stack imbalance corrections (focal α + oversampling) unless
-  explicitly allowed (ADR-026).
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
 - The report must call the 3D-CNN baseline "S3D (I3D family, RGB only)" (ADR-028).
