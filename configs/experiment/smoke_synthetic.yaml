@@ -1,4 +1,9 @@
+# Pipeline test on SYNTHETIC data (never research results, ADR-004). Pose-only model, CPU-friendly.
 defaults:
   - data: synthetic
   - model: pose_mlp
+  - loss: focal
+  - train: default
+  - preprocess: default
+  - eval: default
 seed: 7

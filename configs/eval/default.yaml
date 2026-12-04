@@ -1,6 +1,7 @@
 # Evaluation settings (triage.evaluation.report.EvalConfig)
 tau_red: null              # filled from calibration (chosen on VALIDATION for target RED sensitivity)
 target_red_sensitivity: 0.85
+min_red_for_stable_tau: 20   # fewer RED clips in validation → τ flagged unstable
 n_bootstrap: 1000
 alpha: 0.05
 ece_bins: 15

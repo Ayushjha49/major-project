@@ -147,3 +147,54 @@ gradients match finite differences; padding does not change the pose embedding; 
 memorise a fixed batch, so gradients reach every part; freezing leaves exactly the intended blocks
 trainable; the pretrained input spec matches the checkpoint. None of this says how well a model
 will triage patients; that is not yet measured.
+
+## M6 — Training, temperature scaling, RED threshold
+**Q: What is temperature scaling and why did you choose it?**
+After training, all logits are divided by one number T, chosen to minimise the negative
+log-likelihood on the validation set. It fixes over- or under-confidence without changing which
+class each clip ranks highest, so accuracy is unchanged. It has a single parameter, so it cannot
+overfit a validation set with few RED patients, unlike binning or isotonic regression. It cannot
+fix calibration that differs between classes or subgroups, so we still report those. (ADR-033)
+
+**Q: How is the RED alert threshold chosen, and why after calibration?**
+On validation, τ is the largest threshold at which at least 85 % of RED cases would be alerted:
+the target is met with as few alerts as possible. It is chosen on calibrated probabilities,
+because temperature scaling shifts p_RED by different amounts for different clips, so a threshold
+on raw scores would not carry over. At test and in deployment the same T is applied first. (ADR-008)
+
+**Q: Your validation set may have few RED patients. How reliable is τ?**
+We report it with the number of RED cases and a confidence interval for the validation
+sensitivity, and flag it as unstable below 20 RED cases. With 3 RED cases, sensitivity can only
+be 0, ⅓, ⅔ or 1, so τ is a coarse estimate. On synthetic data that is exactly what our pipeline
+reports. With the expected ~330 RED patients, about 50 would be in validation.
+
+**Q: How do you guarantee the test set is not used for tuning?**
+Three mechanisms. The training run loads only the train and validation splits, and a test checks,
+by spying on every file read, that no test-split file is opened. The calibration function refuses
+any row that is not from the validation split. Early stopping and model selection use validation
+metrics only. The test split is evaluated once, at the end.
+
+**Q: The proposal combines class weights, focal loss and 5× oversampling. What happens if someone configures that?**
+Training refuses to start and explains why: class weights and oversampling multiply (5 × 5 ≈ 25×
+weight for RED), which over-predicts RED and ruins calibration. A deliberate ablation can enable
+it with an explicit flag, which is then recorded in the run. Focal loss's γ is allowed with
+either: it weights examples by difficulty, not by class. Our first version of this check had a
+bug (it treated "RED × 5" as uniform), which a test caught. (ADR-031)
+
+**Q: How do the three training phases work in code?**
+Each phase says how many backbone blocks to unfreeze (0, the last 4, all) and its learning
+rates, as in the proposal's Table 3. New layers get a larger learning rate than pretrained ones.
+After each phase the best validation weights are restored before the next phase begins. On the
+real TimeSformer model the trainable parameters go from about 0.26 M to 40 M to all 121.5 M,
+checked in a smoke run. We train the pose stream from phase 1; the proposal adds it in phase 3,
+and that variant is an ablation. (ADR-032)
+
+**Q: If a GPU job is interrupted, do you get a different model?**
+No. The checkpoint stores every random-number state along with the model and optimiser, so a
+resumed run continues the same sequence of batches. A test shows an interrupted-and-resumed run
+ends with the same weights as an uninterrupted one. (ADR-034)
+
+**Q: Do you have any training results?**
+No research results. On synthetic data the pipeline runs end to end, writes watermarked run
+folders, and the model can memorise 16 clips, which only shows the training loop works.
+Performance on patients is not yet measured.

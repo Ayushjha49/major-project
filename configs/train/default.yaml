@@ -1,0 +1,17 @@
+# One-phase training (pose-only and classical-sized models; smoke runs). See docs/modules/training.md.
+phases:
+  - {name: train, epochs: 30, lr: 1.0e-3, head_lr: null, video_blocks: -1}
+batch_size: 16
+weight_decay: 0.01
+scheduler: cosine
+warmup_frac: 0.05
+grad_clip: 1.0
+grad_accum: 1
+amp: true                     # CUDA only
+device: auto
+num_workers: 0
+oversample: null              # e.g. {RED: 5}; refused together with loss class weights (ADR-031)
+allow_stacked_imbalance: false
+early_stopping: {monitor: macro_auc, patience: 8, min_delta: 0.0}   # on VALIDATION only
+deterministic: false
+max_steps_per_epoch: null

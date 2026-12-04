@@ -1,0 +1,10 @@
+# The proposal's model and loss with three-phase fine-tuning. Swap the data group for real data:
+#   uv run python scripts/train.py timesformer_pose data=mock_ed      (lab GPU)
+defaults:
+  - data: synthetic
+  - model: timesformer_pose
+  - loss: proposal
+  - train: timesformer_phases
+  - preprocess: default
+  - eval: default
+seed: 7

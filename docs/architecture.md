@@ -47,12 +47,15 @@
 | `pose` | raw frames (via `data.video_io`), sampler, optional target box | `PoseSequence` (T×17×3 frame-normalised + subject boxes); clip features; `pose_cache/<tag>/*.npz` | core, data (video I/O), ultralytics |
 | `models` | `ModelBatch` (collated `Sample`s) | `ModelOutput` (logits B×3, aux logits, embedding); `VideoInputSpec`. Classical baselines: feature DataFrame → probs (n×3), no torch | core, torch, transformers, torchvision; scikit-learn (classical) |
 | `losses` | `ModelOutput`, targets | `LossOutput` (total + logged parts) | core, torch |
-| `training` | config, datasets, model, loss | checkpoints, history | models, losses, data |
-| `calibration` | val logits, labels | temperature T, threshold τ | core |
+| `training` | config, manifest (train + val only), model, loss | run folder: checkpoints, history, validation logits, `run.json`; never loads test | core, data, preprocess, pose, models, losses, evaluation (metrics), calibration |
+| `calibration` | validation logits, labels, split labels (must all be `val`) | `CalibrationResult`: temperature T, RED threshold τ (+ stability info), `calibration.json` | core, evaluation (no torch) |
 | `xai` | model, clip | heatmaps | models |
 | `segmentation` / `capture` | video stream | clips + track IDs | preprocess |
 | `inference` | clip + model bundle | `Prediction`, alerts | models, calibration, pose, preprocess |
 | `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
+
+`calibration` sits below `training` in the pipeline but has no torch dependency, so `training`
+calls it and the inference engine (M10) reuses it.
 
 Frame samplers are built by `preprocess` and injected into `data.ClipDataset`; `data` never
 imports `preprocess` (ADR-011).
