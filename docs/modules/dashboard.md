@@ -3,11 +3,12 @@
 The nurse-facing screen for the M11 server. It shows four things and nothing more:
 
 1. **Pending alerts.** A named nurse confirms or dismisses each one.
-2. **Patient queue.** Every tracked arrival with the model's GREEN / YELLOW / RED suggestion and p_RED.
+2. **Patient queue.** Every tracked arrival with the model's GREEN / YELLOW / RED suggestion and its RED
+   risk (p_RED).
 3. **Not re-assessed.** Patients whose 5-minute re-score is overdue.
 4. **Recent decisions.** The last 20 confirmations or dismissals.
 
-Above them: the **PIPELINE TEST watermark** whenever the data or model is not PAHS, the connection
+Above them: the **PIPELINE TEST banner** whenever the data or model is not PAHS, the connection
 and pipeline state, and any problem that makes the screen unreliable.
 
 The dashboard decides nothing. It shows what the server stored and sends a nurse's decision. Every
@@ -31,7 +32,8 @@ colour is a model *suggestion*. The triage category is the nurse's decision.
 | `src/api/client.ts` | REST calls; HTTP errors become `ApiError(status, detail)` |
 | `src/state/store.ts` | the pure reducer: de-duplication by `seq`, re-read triggers, alert merge rule, bounded lists, watermark default |
 | `src/state/useTriage.ts` | one WebSocket with reconnect back-off (1, 2, 5, 10 s), REST snapshots, throttled queue re-read (0.5 s), health poll (5 s) |
-| `src/components/*` | `StatusBar` + `Problems`, `Watermark`, `AlertCard` / `AlertsPanel` / `DecisionsPanel`, `QueueTable` / `OverduePanel`, `CategoryChip` |
+| `src/components/*` | `StatusBar` (status pills, *Model details*) + `Problems`, `Watermark` (banner), `AlertCard` / `AlertsPanel` / `DecisionsPanel`, `QueueTable` / `OverduePanel`, `CategoryChip` (badge, three sizes) |
+| `src/styles.css` | the whole look: colour tokens, 4-px spacing scale, local font stack; no framework |
 | `src/App.tsx` | `Dashboard` (the screen as a function of the state, tested) and `App` (wires the hook) |
 
 Dependencies: `react` and `react-dom` at run time. Build and test only: `vite`, `typescript` (strict),
@@ -85,9 +87,11 @@ unreliable:
 A missing field is reported. It is never replaced by a default: a missing `p_red` must not show as 0,
 i.e. as a GREEN-looking patient.
 
-**Watermark by default.** The state starts as `pipelineTest: true`. The watermark (a fixed banner and a
-faint repeated overlay, so a screenshot cannot lose it) goes away only when the server reports
-`pipeline_test: false` and no watermark text. If the server marks data as a pipeline test without
+**Watermark by default.** The state starts as `pipelineTest: true`. The watermark is a banner fixed to the
+top of the window, so it cannot scroll away. It goes away only when the server reports
+`pipeline_test: false` and no watermark text. Until the redesign, a faint diagonal text was also repeated
+over the whole screen. It was removed because it lowered the contrast of every label (ADR-060).
+Screenshots for the report must therefore show the whole window, banner included. If the server marks data as a pipeline test without
 sending the text, the standard text is shown.
 
 **Decisions need a name and two steps.** Every action stays inside one alert card:
@@ -107,8 +111,31 @@ It is self-declared, not verified (ADR-049).
   and *not re-assessed*.
 * The "Not re-assessed" panel says that the last score is out of date and asks for a check in person.
 * Alerts left pending by an earlier server session are marked as such.
-* τ is shown. If the run flagged it unstable (too few RED validation cases), "(τ unstable)" is shown
-  next to it.
+* τ is written in plain words: the queue says "RED is suggested when RED risk is 0.96 or more", and
+  *Model details* in the header gives τ, the model name, the temperature and the session. If the run
+  flagged τ unstable (too few RED validation cases), a visible warning says "RED alert level unreliable
+  (τ unstable)".
+
+**Layout for a two-second read (ADR-060).** The design changes only how things look. Behaviour, the
+API contract and the tests are unchanged.
+* Order, top to bottom:
+  * the pipeline-test banner;
+  * the header with status pills (server, camera, stream time, data);
+  * the problems banner;
+  * the staff ID (amber while empty);
+  * the **pending alerts across the full width**;
+  * the queue, with "Not re-assessed" and "Recent decisions" beside it. Below 1100 px they stack.
+* Category badges are solid colour **with the word** (`RED`, `YELLOW`, `GREEN`), in three sizes. Colour
+  is never the only signal.
+* An alert card reads "RED · Patient #1 · arrived 00:01". Below it come one plain line ("Above the RED
+  alert level" or "RED risk rising"), the time it was raised and the two decision buttons. A collapsed
+  **Details** holds the technical values: p_RED and τ at the alert, the server's reason, later scores,
+  camera and times.
+* On-screen labels are plain: "RED risk" for p_RED, "RED alert level" for τ. The technical names are in
+  tooltips (the column header, each risk value with all three probabilities) and in *Model details*.
+* Queue cells do not wrap. Each row has a colour stripe matching its badge. Times and scores use tabular
+  figures and are right-aligned.
+* Fonts are local only: Inter if installed, else Segoe UI, SF Pro or Roboto. Nothing is downloaded.
 
 **Bounded memory.** The browser keeps:
 * the pending cards (at most the server's page of 500);
@@ -117,7 +144,8 @@ It is self-declared, not verified (ADR-049).
 
 It keeps no event log: the audit log is on the server. Each re-read replaces lists instead of
 appending to them. One WebSocket per tab; the queue is re-read at most twice a second, the health every
-5 s. The built bundle is 237.8 kB of JavaScript (74.5 kB gzip) and 4.1 kB of CSS.
+5 s. The built bundle is 241.1 kB of JavaScript (75.3 kB gzip) and 10.4 kB of CSS (2.8 kB gzip), measured
+after the redesign (ADR-060).
 
 ## Tests
 
@@ -150,13 +178,18 @@ recorded session** (`src/test/fixtures/demo_session.json`). It was recorded from
 * `outputs/serve_demo/20261204-144339/dashboard_pending.png`: the alert card while pending, at stream
   time 00:21.
 
-Headless Chrome screenshots were inspected visually; two layout issues were fixed (an uppercased
-`p_RED` header and a repeated p_RED/τ text on the card). The demo server's peak RSS was 236.9 MB during
+* Redesign (ADR-060), same synthetic demo: `outputs/serve_demo/20261204-155206/`.
+  * `dashboard_redesign_end.png`: after N07's confirmation, with the patient not re-assessed.
+  * `dashboard_redesign_connecting.png`: taken before the WebSocket connected, so it shows the
+    "Not connected" banner.
+
+Headless Chrome screenshots were inspected visually. Before the redesign, two layout issues were fixed
+(an uppercased `p_RED` header and a repeated p_RED/τ text on the card). The demo server's peak RSS was 236.9 MB during
 the recording.
 
 Measured on the Mac M2 (largest process, `/usr/bin/time -l`):
-* `make dashboard-check`: 1.8 s, 215 MB;
-* `make dashboard-build`: 219 MB.
+* `make dashboard-check`: 1.8 s, 215 MB (after the redesign: 1.4 s, 220 MB);
+* `make dashboard-build`: 219 MB (after the redesign: 214 MB).
 
 The browser tab's own memory was **not measured**.
 

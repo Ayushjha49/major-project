@@ -21,7 +21,7 @@ from synthetic data and is a pipeline test only.
 | 9 | `triage/capture` + `triage/segmentation` (MOG2 gate, ByteTrack, arrivals, 5 s clipper) | ✅ done — awaiting review | +23 tests (233 total) | `modules/segmentation.md`, ADR-039…042, `defence_guide.md` |
 | 10 | `triage/inference` (engine, re-scoring, alerts that need a nurse, live loop) + latency benchmark | ✅ done — awaiting review | +23 tests (256 total) | `modules/inference.md`, ADR-043…046, `defence_guide.md` |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket, overdue timer) | ✅ done — awaiting review | +10 tests (266 total) | `modules/serve.md`, ADR-047…049, `defence_guide.md` |
-| 12 | `dashboard/` (React + TypeScript: queue, alerts with nurse confirm/dismiss, overdue, watermark) | ✅ done — awaiting review | +3 Python tests (269 total); 20 dashboard tests (vitest), tsc strict clean | `modules/dashboard.md`, ADR-050…052, `defence_guide.md` |
+| 12 | `dashboard/` (React + TypeScript: queue, alerts with nurse confirm/dismiss, overdue, watermark); redesign 2026-12-04 | ✅ done — redesign awaiting review | +3 Python tests (269 total); 20 dashboard tests (vitest), tsc strict clean | `modules/dashboard.md`, ADR-050…052, 060, `defence_guide.md` |
 | 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | 🟡 setup done — awaiting review; **gate run pending** (needs mock-ED clips + lab GPU) | +26 tests (295 total); ruff + mypy clean | `modules/gpu_server.md`, `sops/gpu_server_runbook.md`, `sops/mock_ed_annotation.md`, ADR-053…057, `defence_guide.md` |
 | 14 | Docs completion, defence guide, LaTeX report structure + exporter | ✅ done — awaiting review; **PDF build not run** (no TeX on the Mac) | +19 tests (314 total); ruff + mypy clean | `modules/report.md`, `deployment.md`, `sops/data_handling.md`, `sops/model_maintenance.md`, ADR-058, 059, `defence_guide.md` (M0–M2 backfilled, M14, big picture) |
 
@@ -566,3 +566,27 @@ from synthetic data and is a pipeline test only.
   mock-ED before any use.
 - Alert cards and `predictions.csv` written before M12 hold argmax suggestions (ADR-051); regenerate any demo
   output that is shown.
+
+### 2026-12-04 — M12 dashboard redesign (look only, ADR-060)
+- Display layer only. `api/`, `state/`, `contract.json` and the tests are unchanged:
+  - `components/*` and `styles.css` rewritten;
+  - `lib/format.ts` has plain alert labels and a p_RED tooltip helper.
+- Layout:
+  - the pending alerts come first, across the full width;
+  - large solid RED / YELLOW / GREEN badges, always with their text;
+  - alert cards read "RED · Patient #1 · arrived 00:01", with the numbers in a collapsed *Details*;
+  - "RED risk" and "RED alert level" on screen; p_RED, τ and the temperature in tooltips and *Model details*;
+  - the queue does not wrap;
+  - local font stack and a 4-px spacing scale.
+- The diagonal watermark overlay is removed. The fixed PIPELINE TEST banner stays (ADR-060; defence
+  guide entry added).
+- Gate:
+  - `make dashboard-check`: tsc strict clean, **20 vitest tests pass** (unchanged), 1.4 s, 220 MB;
+  - `make dashboard-build`: 241.1 kB JS (75.3 kB gzip) + 10.4 kB CSS (2.8 kB gzip), 214 MB.
+- Live check under uvicorn (synthetic demo, pipeline test): `outputs/serve_demo/20261204-155206/`
+  (`dashboard_redesign_end.png` after N07's confirmation).
+- Before/after screenshots: `outputs/dashboard_redesign/20261204/{before,after,after_narrow_900px}/`. Both sets
+  show the same states of the recorded M12 session (`4_busy` adds copies of its queue row, for layout
+  only). They are a design review, not results.
+- Not done: wording review with the clinical supervisors and a usability check with nurses (open item,
+  unchanged). Not tested in browsers other than headless Chrome.

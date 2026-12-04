@@ -651,6 +651,19 @@ The ID is kept only in memory, so after a reload a shared workstation does not r
 nurse's name. The nurse can add their own category, which later gives us a nurse comparator. The ID is
 typed in, not verified: login is a deployment blocker. (ADR-049, ADR-052)
 
+**Q: You removed the diagonal "PIPELINE TEST" watermark from the dashboard. Doesn't that weaken the provenance guard?**
+The guarantee is the same: a pipeline-test screen always says so. The banner is fixed to the top of the
+window, so it cannot scroll away, and it disappears only when the server reports research data. The
+faint overlay covered every label and number, so it lowered contrast where a misread matters most. The
+cost: a cropped screenshot without the top of the window would lose the watermark. Report screenshots
+are therefore taken of the full window. (ADR-060)
+
+**Q: Why does the screen say "RED risk" and "RED alert level" instead of p_RED and τ?**
+A nurse acts on "who needs me now", not on a probability compared with a threshold. The labels are plain,
+and the exact values are one click or hover away: in an alert's *Details*, in the tooltips and in *Model
+details*. The values and the rule are unchanged. The colour is still the validated rule, RED if p_RED ≥ τ
+(ADR-051). The wording has not been reviewed by the clinical supervisors yet. (ADR-060)
+
 **Q: How do you make sure the dashboard and the server agree on the data format?**
 The server returns untyped dictionaries, so the OpenAPI schema would not catch a renamed field. One file
 lists every field the dashboard reads. A Python test checks the server against it, and the browser

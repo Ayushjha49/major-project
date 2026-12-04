@@ -950,3 +950,39 @@ missing package). **A real PDF build has not been run yet.** It is an open item.
 written from the references the docs already cite. Only Ip et al. 2024 has been verified against the
 paper (ADR-010). The other entries must be checked against the publisher before submission
 (`report/references.bib` header).
+
+## ADR-060 Dashboard redesign: glanceable layout, plain labels, the pipeline-test banner without the diagonal overlay (M12 follow-up)
+**Context.** The M12 screen showed everything, but it was hard to read quickly. The alerts shared a column
+with other panels. Labels were technical (p_RED, τ, the server's rule text "p_RED 0.99 ≥ τ 0.96"). The
+queue wrapped its cells. A faint diagonal "PIPELINE TEST" text was repeated over the whole screen. The
+user asked for a design a busy nurse can read in about two seconds, without changing behaviour, the API
+contract or the tests.
+**Decision.**
+1. Display only. `api/`, `state/`, `contract.json` and all 20 tests are unchanged. The components and
+   `styles.css` change. `AlertsPanel` now also receives the queue, so a card can show when the patient
+   arrived.
+2. Order on the screen: the problems banner, the staff ID, then **pending alerts across the full width**,
+   then the queue beside "Not re-assessed" and "Recent decisions".
+3. Category badges are solid and large, and always carry their text (`RED` / `YELLOW` / `GREEN`).
+4. An alert card reads "RED · Patient #1 · arrived 00:01", then one plain line ("Above the RED alert
+   level"), then the two decision buttons. The numbers are in a collapsed **Details**: p_RED, τ, the
+   server's reason, later scores, camera and times.
+5. Plain labels on screen: "RED risk" for p_RED and "RED alert level" for τ. The technical names are in
+   tooltips and in the header's **Model details** (model, τ, temperature, session). An unstable τ is
+   still shown as a visible warning: "RED alert level unreliable (τ unstable)".
+6. The **diagonal watermark overlay is removed**. The fixed top banner stays, with the same text and
+   role (`note` "watermark"). It is shown whenever the server reports a pipeline test (ADR-004, ADR-052).
+7. Local fonts only (Inter if installed, else Segoe UI, SF Pro or Roboto), a 4-px spacing scale, and
+   tabular figures for times and scores.
+**Why.**
+1. A nurse's first question is "who needs me now?", so alerts come first and are scannable. The numbers
+   are kept for the nurse who wants them, but a probability against a threshold is not what a nurse acts
+   on in two seconds.
+2. The overlay sat on top of every label and number, which lowered contrast exactly where a misread
+   matters. The banner is fixed to the viewport, so it cannot scroll away and is in every screenshot of
+   the window. The provenance guarantee (a pipeline-test screen always says so) stays.
+3. No web-font download. A hospital network may block it, and it would add a request and a dependency.
+**Consequences.** A cropped screenshot that leaves out the top of the window would no longer carry the
+watermark. Before, the overlay was in every crop. Screenshots for the report must be taken of the full
+window. The wording has not yet been reviewed by the clinical supervisors or tested with nurses (open
+item, unchanged). CSS grew from 4.1 kB to 10.4 kB (2.8 kB gzip).
