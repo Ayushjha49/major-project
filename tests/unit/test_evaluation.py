@@ -311,3 +311,27 @@ def test_compare_models(data, rng):
     assert lit["source"].notna().all()
     assert (lit["source"] == "doi:10.1038/s41746-024-01375-3").sum() == 2
     assert "not a nurse benchmark" in lit.loc[lit.model.str.startswith("Nurse"), "cohort"].iloc[0]
+
+
+def test_compare_models_uses_each_models_own_tau(data, rng):
+    y, p = data
+    meta = _meta(y, rng)
+    low = compare_models(
+        y, {"a": p, "b": p}, meta, cfg=EvalConfig(n_bootstrap=50), taus={"a": 0.01, "b": 0.99}
+    )
+    a, b = (low.loc[low.model == m].iloc[0] for m in ("a", "b"))
+    assert a["tau_red"] == 0.01 and b["tau_red"] == 0.99
+    assert a["red_sensitivity"] >= b["red_sensitivity"] and a["red_auc"] == b["red_auc"]
+    assert a["red_sensitivity"] == pytest.approx(1.0)  # a τ near 0 alerts on every RED clip
+
+
+def test_red_sensitivity_target_not_met_on_three_red_patients(rng):
+    """3/3 RED detected: the bootstrap CI collapses to [1, 1]; Wilson keeps it honest."""
+    y = np.array([0] * 30 + [1] * 10 + [2] * 3)
+    p = np.tile([0.6, 0.3, 0.1], (len(y), 1))
+    p[y == 2] = [0.1, 0.2, 0.7]
+    res = evaluate(y, p, _meta(y, rng), EvalConfig(tau_red=0.5, n_bootstrap=200, make_plots=False))
+    t = res.metrics["targets"]["red_sensitivity"]
+    assert res.metrics["bootstrap_ci"]["red_sensitivity"]["lo"] == 1.0  # the degenerate bootstrap
+    assert t["point"] == 1.0 and t["lo"] < 0.6 and t["ci_method"].startswith("wider")
+    assert t["status"] == "point estimate only (CI crosses target)"

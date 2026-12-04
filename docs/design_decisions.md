@@ -375,3 +375,38 @@ atomically. `stop_after` allows time-limited jobs. `best.pt` holds weights only.
 **Why.** The lab GPU is shared; jobs will be interrupted. If a resumed run differed from an
 uninterrupted one, results would depend on scheduling accidents. A unit test checks equality on
 CPU. (GPU kernels can still be non-deterministic unless `deterministic: true`.)
+
+## ADR-035 The test split is evaluated once, enforced by a per-run ledger
+**Decision.** `evaluate_runs` writes `test_access.json` into each run folder the first time that
+run's test split is evaluated. A second evaluation raises `TestReuseError`. `--force` permits it
+but appends `forced: true`, and every report shows the full ledger as a table. With `--research`,
+provenance is checked *before* the ledger is claimed, so a refused call does not use up the run's
+one evaluation. Runs evaluated together must have identical test clip ids.
+**Why.** "The test set is used once" (CLAUDE.md) was a rule only people could follow. Looking at
+test metrics, changing something and re-evaluating turns the test set into a second validation
+set and makes the reported numbers optimistic. Refusing to repeat is a mechanical guard, and
+`--force` keeps an escape hatch for real accidents (a crashed report) while making each repeat
+visible to the examiner.
+**Consequences.** A bug found after the final evaluation requires a forced re-run, which the report
+shows. That is intended.
+
+## ADR-036 Smoke composition, per-model τ in comparisons, Wilson-widened RED target status
+**Decision.**
+1. `make smoke` trains `fusion_tiny` (the TimeSformer + pose fusion architecture, randomly
+   initialised, 64², 4 frames, 2 layers), `pose_mlp`, `pose_logreg`, `pose_gbm` and `prevalence`
+   on synthetic data, calibrates each on validation and evaluates the test split once. It refuses
+   any non-synthetic data source. `fusion_tiny` is marked *pipeline test only* in its config.
+2. `compare_models` applies **each model's own validation τ**. It previously used a single τ for
+   all models.
+3. The RED-sensitivity target status uses the **wider of** the patient bootstrap CI and the Wilson
+   CI. "Met" requires the lower bound ≥ 0.85.
+**Why.** (1) The real K400 TimeSformer needs about 0.5 GB of weights and is too slow on CPU for a
+command that runs before every commit. The tiny model runs exactly the same code: video decoding,
+the input spec, divided attention, fusion, aux head, composite loss and phase freezing. That is
+the part that can break. (2) Every model is deployed at its own operating point, so comparing
+them at one shared τ would be unfair to all but one. (3) Found by the smoke run: with 3 RED test
+cases, all detected, every bootstrap resample also gives 3/3, so the bootstrap CI was [1, 1] and
+the report said "met (whole CI)". The percentile bootstrap cannot express uncertainty when the
+observed proportion is 0 or 1. Wilson can (3/3 → [0.44, 1]).
+**Consequences.** Smoke numbers are never results (watermarked). The M2 evaluation output changed
+for small RED counts. Tests cover both fixes.

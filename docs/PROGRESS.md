@@ -15,9 +15,9 @@ from synthetic data and is a pipeline test only.
 | 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
 | 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done | +25 tests (127 total) | `modules/pose.md`, ADR-016…023, `defence_guide.md` |
 | 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
-| 6 | `triage/training` + `triage/calibration` (phased training, checkpoints/resume, imbalance guard, temperature scaling, RED threshold τ) | ✅ done — awaiting review | +19 tests (183 total) | `modules/training.md`, `modules/calibration.md`, ADR-031…034, `defence_guide.md` |
-| 7 | End-to-end synthetic experiment (`make smoke`) | ⏭ next (after review) | — | — |
-| 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | pending | — | — |
+| 6 | `triage/training` + `triage/calibration` (phased training, checkpoints/resume, imbalance guard, temperature scaling, RED threshold τ) | ✅ done | +19 tests (183 total) | `modules/training.md`, `modules/calibration.md`, ADR-031…034, `defence_guide.md` |
+| 7 | `triage/experiments`: end-to-end synthetic run (`make smoke`), one-time test evaluation (ledger), model comparison | ✅ done — awaiting review | +6 tests (189 total) | `modules/experiments.md`, ADR-035, 036, `defence_guide.md` |
+| 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | ⏭ next (after review) | — | — |
 | 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | pending | — | — |
 | 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | pending | — | — |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | pending | — | — |
@@ -141,6 +141,35 @@ from synthetic data and is a pipeline test only.
   - Both flag τ as unstable: 3 RED clips in synthetic validation.
 - Gate: ruff + mypy clean, **183 tests pass** (19 new).
 - Not measured: training memory and speed on the lab GPU; any performance.
+
+### 2026-12-04 — M7 end-to-end synthetic run
+- No new packages.
+- Built:
+  - `triage/experiments/final_eval.py`: load a run, predict the test split, apply the run's own
+    T and τ, write a full report per model plus a model comparison. **Test-access ledger**
+    (`test_access.json`, `TestReuseError`, `--force` recorded and shown in the report; ADR-035).
+  - `triage/experiments/smoke.py` + `scripts/smoke.py` + `make smoke`: synthetic data →
+    5 models trained and calibrated on validation → one test evaluation → watermarked
+    `SUMMARY.md`. Refuses non-synthetic data.
+  - `scripts/evaluate.py` (CLI for final evaluation; `--research` checks provenance before the
+    ledger is claimed).
+  - `configs/smoke/default.yaml`, `configs/model/fusion_tiny.yaml` (random-init tiny fusion model,
+    pipeline test only), `configs/train/smoke_phases.yaml`.
+  - `synthetic.prepare` (shared by `make_synthetic.py` and the smoke run); module-level
+    `predict_logits` in the trainer.
+- Bugs found by the smoke run and fixed (ADR-036):
+  - with 3/3 RED test cases detected, the bootstrap CI was [1, 1] and the report said the RED
+    sensitivity target was "met (whole CI)". The status now uses the wider of the bootstrap and
+    Wilson CIs (3/3 → [0.44, 1], "point estimate only"); regression test added.
+  - `compare_models` used one τ for every model; it now uses each model's own validation τ.
+  - the summary showed only sensitivity, which made the prevalence model (alerts on everyone)
+    look perfect; specificity and alert rate were added.
+- `make smoke` measured on the Mac M2 (CPU): **127 s** total (training 20 s, evaluation 107 s),
+  `outputs/smoke/20261204-112246/` (watermarked; not results). It matches the earlier run
+  `20261204-111812` exactly. Test set: 45 clips, 3 RED; every τ is flagged unstable; tier
+  "insufficient RED cases". Gate target "< 10 min" met.
+- Gate: ruff + mypy clean, **189 tests pass** (6 new, 4 of them in the slow integration test).
+- Not measured: any performance on patient data.
 
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is

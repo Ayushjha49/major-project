@@ -1,0 +1,15 @@
+# make smoke: synthetic data → train every model → calibrate on validation → one test evaluation
+# → watermarked reports. PIPELINE TEST ONLY (ADR-036). Each model entry is a list of overrides on
+# top of base_experiment (configs/experiment/smoke_synthetic.yaml).
+base_experiment: smoke_synthetic
+regenerate_data: false
+data_overrides: []
+reference: fusion_tiny            # the proposal's architecture (tiny, random-init stand-in)
+models:
+  fusion_tiny: [model=fusion_tiny, loss=proposal, train=smoke_phases]
+  pose_mlp: [model=pose_mlp, loss=focal, "train.phases=[{name: train, epochs: 30, lr: 3.0e-3}]", train.device=cpu]
+  pose_logreg: [model=pose_logreg]
+  pose_gbm: [model=pose_gbm]
+  prevalence: [model=prevalence]
+eval_overrides:
+  n_bootstrap: 1000
