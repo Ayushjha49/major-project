@@ -590,3 +590,18 @@ from synthetic data and is a pipeline test only.
   only). They are a design review, not results.
 - Not done: wording review with the clinical supervisors and a usability check with nurses (open item,
   unchanged). Not tested in browsers other than headless Chrome.
+
+### 2026-12-04 — M12 dashboard polish (ADR-060)
+- The separator dot between the badge and "Patient #1" on alert cards is removed.
+- Alert cards are more compact:
+  - the plain line sits in the header row;
+  - Confirm, Dismiss and *Details* share one row;
+  - padding and button height are smaller;
+  - queue rows are 10 px tighter.
+- At 1440×900, with two alerts pending, the six-row layout queue fits without scrolling.
+- "Not re-assessed" now names patients "Patient #N" (camera in small text), like the rest of the screen.
+  - Test updated: `dashboard.test.tsx` looks for "Patient #1" in that panel instead of "entry · #1".
+- Gate:
+  - `make dashboard-check`: tsc strict clean, **20 vitest tests pass**;
+  - `make dashboard-build`: 241.1 kB JS (75.3 kB gzip) + 10.7 kB CSS (2.9 kB gzip).
+- Screenshots: `outputs/dashboard_redesign/20261204/after_polish_1440x900/`.

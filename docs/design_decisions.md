@@ -964,9 +964,11 @@ contract or the tests.
 2. Order on the screen: the problems banner, the staff ID, then **pending alerts across the full width**,
    then the queue beside "Not re-assessed" and "Recent decisions".
 3. Category badges are solid and large, and always carry their text (`RED` / `YELLOW` / `GREEN`).
-4. An alert card reads "RED · Patient #1 · arrived 00:01", then one plain line ("Above the RED alert
-   level"), then the two decision buttons. The numbers are in a collapsed **Details**: p_RED, τ, the
-   server's reason, later scores, camera and times.
+4. An alert card is compact: the badge, then "Patient #1 · arrived 00:01", then one plain line ("Above
+   the RED alert level"), then the two decision buttons with **Details** beside them. Details is collapsed
+   and holds p_RED, τ, the server's reason, later scores, camera and times. On a 1440×900 screen, the
+   queue (six rows, with two alerts pending) fits without scrolling. Every panel names patients as
+   "Patient #N".
 5. Plain labels on screen: "RED risk" for p_RED and "RED alert level" for τ. The technical names are in
    tooltips and in the header's **Model details** (model, τ, temperature, session). An unstable τ is
    still shown as a visible warning: "RED alert level unreliable (τ unstable)".
@@ -985,4 +987,4 @@ contract or the tests.
 **Consequences.** A cropped screenshot that leaves out the top of the window would no longer carry the
 watermark. Before, the overlay was in every crop. Screenshots for the report must be taken of the full
 window. The wording has not yet been reviewed by the clinical supervisors or tested with nurses (open
-item, unchanged). CSS grew from 4.1 kB to 10.4 kB (2.8 kB gzip).
+item, unchanged). CSS grew from 4.1 kB to 10.7 kB (2.9 kB gzip).
