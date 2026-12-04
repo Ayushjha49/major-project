@@ -12,6 +12,7 @@
 | GET  | `/sessions` | server sessions written to this audit log |
 | GET  | `/audit/verify` | recompute the hash chain |
 | WS   | `/ws` | `hello` (last seq, pending cards), then one `event` per stored event; `gap` if behind |
+| GET  | `/ui/` | the built M12 dashboard (``dashboard_dir``, e.g. ``dashboard/dist``); `/` redirects there |
 
 Every list response is ``{"watermark": ..., "items": [...]}``, and every object response has a
 ``watermark`` field. For non-PAHS data it is ``PIPELINE TEST — NOT RESEARCH RESULTS`` (ADR-004).
@@ -19,6 +20,8 @@ Every list response is ``{"watermark": ..., "items": [...]}``, and every object 
 WebSocket clients should de-duplicate by ``seq``. A message can arrive twice around connection time,
 because the client subscribes before it reads ``last_seq``, so nothing is missed in between.
 Synchronous endpoints run in FastAPI's thread pool; the service and store hold their own locks.
+The dashboard is served from the same origin as the API, so no CORS is needed and the server still
+listens only where its config says (ADR-050).
 """
 
 from __future__ import annotations
@@ -27,9 +30,12 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from triage.core.types import AlertStatus
@@ -48,10 +54,20 @@ class AckRequest(BaseModel):
 
 
 def create_app(
-    service: TriageService, *, max_page: int = 500, on_startup: Callable[[], None] | None = None
+    service: TriageService,
+    *,
+    max_page: int = 500,
+    on_startup: Callable[[], None] | None = None,
+    dashboard_dir: Path | str | None = None,
 ) -> FastAPI:
     """``on_startup`` runs after the WebSocket hub is bound, e.g. to start the pipeline thread, so no
-    early event misses the dashboards. ``service.stop()`` runs at shutdown."""
+    early event misses the dashboards. ``service.stop()`` runs at shutdown. ``dashboard_dir`` is a built
+    dashboard (``dashboard/dist`` with ``index.html``), served at ``/ui/``."""
+    ui: Path | None = None
+    if dashboard_dir is not None:
+        ui = Path(dashboard_dir)
+        if not (ui / "index.html").is_file():
+            raise FileNotFoundError(f"no built dashboard in {ui} (run `make dashboard-build`)")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -68,7 +84,7 @@ def create_app(
         title="Video-based triage — decision support server",
         description="Every alert needs a named nurse to confirm or dismiss it. "
         + (f"**{service.watermark}**" if service.watermark else ""),
-        version="0.11.0",
+        version="0.12.0",
         lifespan=lifespan,
     )
     app.state.service = service
@@ -166,6 +182,13 @@ def create_app(
             pass
         finally:
             service.hub.disconnect(client)
+
+    if ui is not None:
+        app.mount("/ui", StaticFiles(directory=ui, html=True), name="dashboard")
+
+        @app.get("/", include_in_schema=False)
+        def root() -> RedirectResponse:
+            return RedirectResponse("/ui/")
 
     return app
 

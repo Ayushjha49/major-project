@@ -33,6 +33,7 @@ from triage.core.logging import get_logger
 from triage.core.paths import CONFIG_DIR, PROJECT_ROOT
 from triage.core.types import CLASS_NAMES, RED, ClipSegment, PoseSequence, Prediction, Sample
 from triage.data.video_io import iter_frames, video_info
+from triage.evaluation.metrics import predict_labels
 from triage.inference.bundle import ModelBundle
 from triage.pose.base import Detection, PoseBackend, build_backend
 from triage.pose.features import CLIP_FEATURE_NAMES, clip_feature_row, keypoint_rate
@@ -342,7 +343,10 @@ class InferenceEngine:
             "logits": z.tolist(),
             "temperature": cal.temperature,
             "tau_stable": cal.threshold_fit.stable,
-            "suggested": CLASS_NAMES[int(np.argmax(cprobs))],
+            # the evaluation's rule (RED if p_RED >= τ, else the larger of GREEN / YELLOW), not the argmax:
+            # the class a nurse sees must be the one that was validated (ADR-051)
+            "suggested": suggested_class(cprobs, cal.tau),
+            "argmax": CLASS_NAMES[int(np.argmax(cprobs))],
             "stage_ms": {k: round(v, 3) for k, v in ms.items()},
             "pose_settings": self.pose_check["status"],
             "pipeline_test": pipeline_test,
@@ -370,6 +374,14 @@ class InferenceEngine:
         }
 
 
+def suggested_class(calibrated_probs: np.ndarray, tau: float) -> str:
+    """The class shown to nurses for one clip: the evaluation's decision rule (``predict_labels``: RED if
+    calibrated p_RED >= τ, else the larger of GREEN and YELLOW), so the colour on the dashboard is the
+    operating point that was validated. Not the argmax: with τ above 0.5 the argmax can say RED for a clip
+    that does not reach τ, and with τ below it can say GREEN for a flagged clip (ADR-051)."""
+    return CLASS_NAMES[int(predict_labels(np.asarray(calibrated_probs, float)[None], float(tau))[0])]
+
+
 def _is_research(source: str) -> bool:
     from triage.core.types import DataSource
 
@@ -379,4 +391,11 @@ def _is_research(source: str) -> bool:
         return False
 
 
-__all__ = ["EngineConfig", "InferenceEngine", "PreparedClip", "WATERMARK", "pose_settings_check"]
+__all__ = [
+    "EngineConfig",
+    "InferenceEngine",
+    "PreparedClip",
+    "WATERMARK",
+    "pose_settings_check",
+    "suggested_class",
+]

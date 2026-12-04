@@ -9,6 +9,7 @@ blob-skeleton pose backend from ``triage.inference.synthetic``.
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 import threading
 import time
@@ -26,10 +27,12 @@ from triage.segmentation.detectors import ScriptedDetector
 from triage.segmentation.synthetic_scene import truth_detections
 from triage.serve import AuditSourceError, AuditStore, ClockedSource, Hub, StreamClock, TriageService
 from triage.serve.app import create_app
+from triage.serve.hub import Client
 
 FPS = 10.0
 DOOR = [[0, 0], [0.25, 0], [0.25, 1], [0, 1]]
 WATERMARK = "PIPELINE TEST — NOT RESEARCH RESULTS"
+CONTRACT = Path(__file__).resolve().parents[2] / "dashboard" / "src" / "api" / "contract.json"
 SEG_CFG = {
     "camera": "entry", "stride": 1, "buffer_s": 3.0, "motion": {"warmup_frames": 10, "hold_s": 1.0},
     "detector": {"name": "scripted"}, "tracker": {"name": "bytetrack", "track_buffer_s": 1.0},
@@ -257,6 +260,78 @@ def test_service_refuses_pipeline_test_model_on_pahs(bundle, tmp_path):
     with pytest.raises(DeploymentError):
         TriageService(_live(bundle, tmp_path), "pahs")
     assert not (tmp_path / "audit.sqlite").exists()  # refused before anything was written
+
+
+# --- M12 dashboard -------------------------------------------------------------------------------
+def _has(obj: dict, shape: str, contract: dict) -> None:
+    missing = [k for k in contract[shape] if k not in obj]
+    assert not missing, f"{shape}: the dashboard reads {missing}, which the server no longer sends"
+
+
+def test_dashboard_contract_matches_the_server(bundle, tmp_path):
+    """Every field the M12 dashboard reads (dashboard/src/api/contract.json, also checked in the browser)
+    is in what the server sends: REST, acknowledgement and WebSocket messages. Queue rows carry the
+    suggested class at τ (ADR-051) and the calibrated probabilities."""
+    c = json.loads(CONTRACT.read_text())
+    svc = TriageService(_live(bundle, tmp_path), "synthetic", overdue_check_s=60)
+    with TestClient(create_app(svc)) as client:
+        with client.websocket_connect("/ws") as ws:
+            hello = ws.receive_json()
+            _score(svc.live, 2.0, 0.95)  # one red_threshold card
+            msgs = [ws.receive_json() for _ in range(2)]  # prediction, alert_created
+        _has(hello, "ws_hello", c)
+        for m in msgs:
+            _has(m, "ws_event", c)
+            _has(m["event"], "ws_event.event", c)
+        created = next(m for m in msgs if m["event"]["kind"] == "alert_created")
+        _has(created["alert"], "alert", c)
+
+        health = client.get("/health").json()
+        for shape, obj in [("health", health), ("health.model", health["model"]),
+                           ("health.pipeline", health["pipeline"]),
+                           ("health.overdue_timer", health["overdue_timer"])]:  # fmt: skip
+            _has(obj, shape, c)
+        queue = client.get("/queue").json()
+        _has(queue, "list", c)
+        (row,) = queue["items"]
+        _has(row, "queue_item", c)
+        assert row["suggested"] == "RED" and row["flag"] is True
+        assert row["probs"]["RED"] == pytest.approx(0.95) and sum(row["probs"].values()) == pytest.approx(1)
+        (card,) = client.get("/alerts", params={"status": "pending"}).json()["items"]
+        _has(card, "alert", c)
+        _has(card, "alert_item", c)
+        _has(client.get(f"/alerts/{card['alert_id']}").json(), "ack_response", c)
+        r = client.post(f"/alerts/{card['alert_id']}/ack", json={"nurse_id": "N07", "decision": "dismiss"})
+        _has(r.json(), "ack_response", c)
+    svc.stop()
+
+    async def overflow() -> dict:  # the hub's own gap message, from a client that fell behind
+        slow = Client(max_queue=2)
+        for seq in (1, 2, 3):
+            slow.offer({"type": "event", "seq": seq})
+        return slow.queue.get_nowait()
+
+    gap = asyncio.run(overflow())
+    assert gap["type"] == "gap"
+    _has(gap, "ws_gap", c)
+
+
+def test_dashboard_is_served_from_the_same_origin(bundle, tmp_path):
+    """The built dashboard is served at /ui/ by the API server (no CORS, same bind address, ADR-050);
+    / redirects there. Without a build the server refuses to start with a clear message."""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>dash</title>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    svc = TriageService(_live(bundle, tmp_path / "live"), "synthetic", overdue_check_s=60)
+    with pytest.raises(FileNotFoundError, match="dashboard-build"):
+        create_app(svc, dashboard_dir=tmp_path / "missing")
+    with TestClient(create_app(svc, dashboard_dir=dist)) as client:
+        assert "dash" in client.get("/ui/").text
+        assert client.get("/ui/assets/app.js").status_code == 200
+        r = client.get("/", follow_redirects=False)
+        assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"
+        assert client.get("/health").json()["watermark"] == WATERMARK  # the API is unchanged
 
 
 # --- M11 gate -------------------------------------------------------------------------------------

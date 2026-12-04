@@ -478,3 +478,86 @@ list this as a deployment blocker. (ADR-049)
 No. M11 is software plumbing, tested on a synthetic scene with a pipeline-test model. Every response
 carries the "PIPELINE TEST — NOT RESEARCH RESULTS" watermark, and the server refuses to run a non-PAHS
 model on a PAHS stream.
+
+## M12 — Nurse dashboard (React)
+
+**Q: What does the dashboard show, and what does it decide?**
+It shows four things:
+* the pending alerts, which a named nurse confirms or dismisses;
+* the patient queue, with the model's suggested category and p_RED;
+* the patients who were not re-assessed on time;
+* the last decisions.
+
+It decides nothing. Every colour is labelled a model suggestion, and the triage category is the nurse's
+decision. The screen displays what the server stored and sends the nurse's decision back.
+(ADR-050, ADR-052)
+
+**Q: Which category colour does a patient get, and why not simply the highest probability?**
+The colour is the evaluation's decision rule: RED if the calibrated p_RED reaches τ, otherwise the
+larger of GREEN and YELLOW. Building the dashboard showed that the engine was using the highest
+probability, which can disagree with τ in both directions:
+* a patient below τ could be shown RED;
+* a flagged patient could be shown GREEN.
+
+We fixed it so the screen shows the operating point we validated, with the sensitivity and alert rate in
+the report. No reported number changed, because the evaluation already used the rule. (ADR-051)
+
+**Q: What if the dashboard misses a message or loses the connection?**
+Every event has a sequence number from the audit log. The dashboard ignores duplicates. It re-reads the
+server's state if:
+* a number is skipped;
+* the server says it fell behind;
+* it reconnects.
+
+While disconnected it shows a red banner: "Not connected … this screen may be out of date", with the
+time since the last update. (ADR-052)
+
+**Q: Could a stale screen re-open an alert that a nurse already closed, or hide a new one?**
+No to both, and both rules are tested.
+* A copy of an alert that says *pending* never replaces one that says *confirmed* or *dismissed*.
+* A pending card is never dropped because a snapshot omitted it. The dashboard asks the server about
+  that card by id.
+
+Showing a card too long is the safe error. The nurse gets "already decided by N07" and the screen
+updates. Hiding an alert is not a safe error. (ADR-052)
+
+**Q: How do you stop a stray click from closing an alert?**
+A decision takes two steps (choose confirm or dismiss, then "Record as N07"). It also needs a staff ID.
+The ID is kept only in memory, so after a reload a shared workstation does not record the previous
+nurse's name. The nurse can add their own category, which later gives us a nurse comparator. The ID is
+typed in, not verified: login is a deployment blocker. (ADR-049, ADR-052)
+
+**Q: How do you make sure the dashboard and the server agree on the data format?**
+The server returns untyped dictionaries, so the OpenAPI schema would not catch a renamed field. One file
+lists every field the dashboard reads. A Python test checks the server against it, and the browser
+checks every response against it. A missing field shows "Dashboard and server disagree … do not rely on
+this screen". It is never replaced by a default, because a missing p_RED shown as 0 would look like a
+GREEN patient. (ADR-050)
+
+**Q: How did you test a user interface without nurses or real footage?**
+In three layers:
+* **Unit tests** replay a real session recorded from the synthetic demo server: the alert appears,
+  stays pending, is confirmed by N07, and a second nurse is refused with 409.
+* **Component tests** check the watermark, the two-step decision and the warnings.
+* **Live check:** we ran the real server with the dashboard and took screenshots in headless Chrome.
+
+That tests the software. It says nothing about usability or alert burden for nurses: that needs the
+clinical supervisors and a mock-ED session.
+
+**Q: Why is there no live video or heat map on the dashboard?**
+Sending frames of real patients to a browser is a privacy decision before it is a UI task. Faces must
+be blurred first (ADR-038), and the server has no endpoint for frames or explanations yet. M12 delivers
+the clinically necessary part: queue, alerts, overdue patients and the watermark. The overlay and XAI
+views are deferred and recorded. (ADR-050)
+
+**Q: How heavy is it?**
+* Run-time dependencies: React only, with no UI or chart libraries. The bundle is 74.5 kB gzipped.
+* The browser keeps the pending cards, the last 20 decisions and the queue, but no event log: the audit
+  log is on the server.
+* On the Mac M2 the test run peaked at 215 MB and the demo server at 236.9 MB.
+* The browser tab's own memory was not measured.
+
+**Q: Is the watermark guaranteed?**
+The dashboard starts with it on. It removes it only when the server reports research data, which the
+server allows only for a PAHS model on a PAHS stream (ADR-004, ADR-046). It is a fixed banner plus a
+faint overlay across the screen, so a cropped screenshot still carries it.

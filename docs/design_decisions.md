@@ -697,3 +697,68 @@ queried, that shows who decided what and when, and where later edits are detecta
 **Consequences.** **Not deployable on a hospital network as is.** Before any PAHS use it needs
 per-nurse authentication, TLS and an agreed retention policy for the audit log. Multi-camera serving
 is one process per camera for now.
+
+## ADR-050 Dashboard: React + TypeScript with no UI libraries, served by the API server at `/ui/`; scope of M12
+**Context.** The proposal names a React dashboard with a live overlay, queue, alerts and XAI. The user
+asked M12 to be simple and clinically clear: queue, pending alerts with confirm/dismiss, overdue
+re-scores and the pipeline-test watermark, with low memory use. The server binds to localhost and has
+no authentication (ADR-049).
+**Decision.**
+1. Vite + React 19 + TypeScript (strict). Run-time dependencies are `react` and `react-dom` only: no
+   UI kit, state library or chart library. Plain CSS.
+2. The built files are served by FastAPI at `/ui/` (`configs/serve/default.yaml: dashboard_dir`), and `/`
+   redirects there.
+3. One list of the fields the dashboard reads (`dashboard/src/api/contract.json`). A Python test checks
+   the server against it, and the browser checks every response against it.
+4. M12 scope is the four panels above. The live camera overlay, XAI views and score-history charts are
+   deferred.
+**Why.**
+1. Fewer dependencies mean less to audit and less memory: the bundle is 74.5 kB gzip. The screen has
+   four lists, which a reducer handles without a state library.
+2. Same origin needs no CORS configuration, and the dashboard inherits the server's bind address. Adding
+   CORS for a separate dev server would be one more setting that could be left open on a hospital
+   network.
+3. The server's responses are untyped dictionaries (`dict[str, Any]`), so the OpenAPI schema cannot
+   catch a renamed field. A shared list checked on both sides can. A field that disappears shows an
+   error, not a default value. A missing `p_red` read as 0 would look like a GREEN patient.
+4. The overlay and XAI need frames sent to the browser. Frames of real patients must be face-blurred
+   first (ADR-038), and the server has no endpoint for frames or explanations yet. That is a privacy
+   decision, not a UI task.
+**Consequences.** Node 22+ is needed to build (not to run the server). The milestone gate is
+`make check` **and** `make dashboard-check`. The deferred views are listed as open items.
+
+## ADR-051 The class shown to nurses is the evaluation's decision rule at τ, not the argmax (M10 fix)
+**Context.** Building the queue showed that the engine's `suggested` class was the argmax of the
+calibrated probabilities. The evaluation, the flag and the RED threshold all use `predict_labels`: RED
+if p_RED ≥ τ, otherwise the larger of GREEN and YELLOW. The two disagree whenever τ is not 0.5. With
+τ = 0.80 and p = (0.10, 0.20, 0.70), the argmax says RED for a clip that is not flagged. With τ = 0.25
+and p = (0.50, 0.20, 0.30), it says GREEN for a flagged clip.
+**Decision.** `InferenceEngine` sets `suggested` with `suggested_class(probs, τ)`, which calls
+`predict_labels`. The argmax is kept in `Prediction.meta["argmax"]` for audit. Queue rows carry
+`suggested` and the calibrated `probs`.
+**Why.** The colour a nurse sees must be the operating point that was validated, with the sensitivity
+and alert rate the report states. Otherwise the dashboard would show a different classifier than the one
+evaluated, and a flagged patient could appear GREEN.
+**Consequences.** No reported number changes: the evaluation already used the rule, and `suggested` was
+only displayed. A regression test covers both directions of disagreement. Earlier demo outputs
+(`predictions.csv`, alert cards before M12) hold argmax suggestions.
+
+## ADR-052 Dashboard state: the server is the source of truth; a decision is never undone by the screen
+**Context.** A dashboard can miss WebSocket events (disconnect, slow tab, `gap`). It can also receive a
+REST answer that was already stale when it arrived. Two nurses may decide the same alert.
+**Decision.** A pure reducer with these rules:
+* apply events in `seq` order and ignore duplicates;
+* re-read over REST on connect, reconnect, `gap`, a skipped `seq` or a `hello` that is ahead;
+* never replace a decided copy of an alert with a pending one;
+* never drop a pending card because a snapshot omitted it: re-read it by id instead;
+* show any connection, pipeline, timer or contract problem in a red banner;
+* start with the watermark on.
+
+The nurse's staff ID is kept in memory only. A decision needs it plus two clicks.
+**Why.** The server's audit log already decides what happened. The screen must not invent states or
+lose a pending alert, which would hide a patient. Showing too much (a card that turns out to be decided:
+409 and a re-read) is the safe direction of error; hiding a pending alert is not. Keeping the ID in
+memory stops a shared workstation from recording one nurse's name on another nurse's decision after a
+reload.
+**Consequences.** After a reconnect there are a few REST calls (bounded pages). Everything above is
+unit-tested on a recorded real session, with no browser or server needed.

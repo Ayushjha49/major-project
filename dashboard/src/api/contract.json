@@ -1,0 +1,16 @@
+{
+  "_comment": "Fields the M12 dashboard reads from the M11 server. Checked by tests/unit/test_dashboard_contract.py against the real server, and at runtime by src/api/contract.ts (a mismatch shows an error banner instead of a wrong display). Change both sides together.",
+  "health": ["watermark", "session_id", "data_source", "pipeline_test", "model", "pipeline", "stream_t", "pending_alerts", "last_seq", "overdue_timer", "rescore_interval_s"],
+  "health.model": ["name", "tau", "tau_stable", "temperature", "pipeline_test"],
+  "health.pipeline": ["started", "running", "error"],
+  "health.overdue_timer": ["every_s", "error"],
+  "list": ["watermark", "items"],
+  "queue_item": ["key", "camera", "track_id", "first_t", "last_t", "scores", "p_red", "flag", "suggested", "probs", "overdue"],
+  "alert": ["alert_id", "camera", "track_id", "kind", "status", "created_t", "created_wall", "p_red", "tau", "suggested", "reason", "updates", "nurse_id", "decided_wall", "note", "nurse_category", "pipeline_test"],
+  "alert_item": ["session_id"],
+  "ack_response": ["watermark", "alert", "session_id"],
+  "ws_hello": ["type", "session_id", "last_seq", "pending_alerts", "watermark"],
+  "ws_event": ["type", "seq", "session_id", "event", "alert", "watermark"],
+  "ws_event.event": ["kind", "t", "wall", "camera", "track_id", "clip_id", "alert_id", "detail"],
+  "ws_gap": ["type", "after_seq"]
+}

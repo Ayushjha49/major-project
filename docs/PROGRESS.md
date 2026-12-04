@@ -21,8 +21,8 @@ from synthetic data and is a pipeline test only.
 | 9 | `triage/capture` + `triage/segmentation` (MOG2 gate, ByteTrack, arrivals, 5 s clipper) | ✅ done — awaiting review | +23 tests (233 total) | `modules/segmentation.md`, ADR-039…042, `defence_guide.md` |
 | 10 | `triage/inference` (engine, re-scoring, alerts that need a nurse, live loop) + latency benchmark | ✅ done — awaiting review | +23 tests (256 total) | `modules/inference.md`, ADR-043…046, `defence_guide.md` |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket, overdue timer) | ✅ done — awaiting review | +10 tests (266 total) | `modules/serve.md`, ADR-047…049, `defence_guide.md` |
-| 12 | `dashboard/` (React + TypeScript) | ⏭ next (after review) | — | — |
-| 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | pending | — | — |
+| 12 | `dashboard/` (React + TypeScript: queue, alerts with nurse confirm/dismiss, overdue, watermark) | ✅ done — awaiting review | +3 Python tests (269 total); 20 dashboard tests (vitest), tsc strict clean | `modules/dashboard.md`, ADR-050…052, `defence_guide.md` |
+| 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | ⏭ next (after review) | — | — |
 | 14 | Docs completion, defence guide, LaTeX report | pending | — | — |
 
 ## Log
@@ -336,6 +336,44 @@ from synthetic data and is a pipeline test only.
 - Gate: ruff + mypy clean, **266 tests pass** (10 new in `test_serve.py`; 9.0 s on the Mac M2).
 - Not measured: server load with several cameras or dashboards; behaviour on real or mock-ED streams.
 
+### 2026-12-04 — M12 nurse dashboard
+- New packages (dashboard only, `dashboard/package.json`, pinned with `package-lock.json`): react 19.3.1, react-dom
+  19.3.1; build/test only: vite 8.4.1, @vitejs/plugin-react 6.3.1, typescript 7.0.2, vitest 5.1.2, happy-dom 21.0.4,
+  @testing-library/react 16.3.3, @types/react(-dom). No Python packages.
+- Built:
+  - `dashboard/`:
+    - `api/`: `contract.json`, types, REST client;
+    - `state/`: pure reducer + `useTriage` hook (WebSocket with back-off, REST re-reads, throttled queue,
+      health poll);
+    - components: status bar and problems banner, watermark, alert cards with a two-step named-nurse
+      decision, queue, not-re-assessed panel, recent decisions.
+  - Server side:
+    - `create_app(dashboard_dir=...)` serves the build at `/ui/` (same origin, no CORS, ADR-050);
+      `scripts/serve.py` mounts `dashboard/dist` when built;
+    - queue rows carry `suggested` and calibrated `probs`.
+  - `make dashboard-install / dashboard-check / dashboard-build`.
+- **M10 bug found while building the queue and fixed (ADR-051):** the engine's `suggested` class was the argmax,
+  not the evaluation's rule at τ. It could show RED for an unflagged clip, or GREEN for a flagged one. It now uses
+  `predict_labels` (`suggested_class`); the argmax is kept in `meta["argmax"]`. Regression test covers both
+  directions. No reported number changes (the evaluation already used the rule).
+- **Bug found by the dashboard tests and fixed:** the "last update … s ago" text was dropped when the last-sync
+  time was 0 (falsy check).
+- Live check under uvicorn, synthetic demo (pipeline test, not results):
+  - `outputs/serve_demo/20261204-144232/`: recorded session `dashboard_recording.json` (16 WebSocket messages,
+    `hello` → `rescore_overdue`). N07's confirmation returned 200; a second decision returned 409 "already
+    confirmed by N07". `/ui/` returned 200 and `/` returned 307 → `/ui/`. `dashboard_end.png`: patient RED at τ 0.96,
+    "not re-assessed", decision listed. Server peak RSS 236.9 MB.
+  - `outputs/serve_demo/20261204-144339/dashboard_pending.png`: the pending alert card at stream time 00:21.
+
+  Screenshots from headless Chrome, inspected; two layout issues fixed.
+- Gates:
+  - `make check`: ruff + mypy clean, **269 tests pass** (3 new: dashboard contract, `/ui` serving, suggested-class
+    rule), 63 s.
+  - `make dashboard-check`: tsc strict clean, **20 vitest tests pass**, 1.8 s, largest process 215 MB.
+  - `make dashboard-build`: bundle 237.8 kB JS (74.5 kB gzip) + 4.1 kB CSS, 219 MB.
+- Not measured: browser tab memory; behaviour with several dashboards or cameras; usability with nurses; any
+  browser other than headless Chrome.
+
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
@@ -371,7 +409,14 @@ from synthetic data and is a pipeline test only.
   policy are needed before any PAHS use.
 - Audit hash chain is not anchored outside the server (ADR-048): decide on a daily export or printout of
   the last hash.
-- Serving is one camera pipeline per process. Decide how several entrance cameras are served (M12/M13).
+- Serving is one camera pipeline per process, so one dashboard tab per camera. Decide how several entrance cameras
+  are served (M13).
 - `sqlmodel` in the `serve` extra is unused; drop it at the next dependency change.
 - ultralytics 8.4 logs a "'half' is deprecated" warning on every pose call (from the M4 backend passing
   `half=`). It is harmless but noisy in live logs; pass `half` only when true.
+- Dashboard (ADR-050): the live camera overlay, XAI views and per-patient score history are deferred. They need a
+  server endpoint for frames/explanations with face blur first (ADR-038).
+- Dashboard wording, layout and alert burden: review with the clinical supervisors, then a usability session on
+  mock-ED before any use.
+- Alert cards and `predictions.csv` written before M12 hold argmax suggestions (ADR-051); regenerate any demo
+  output that is shown.

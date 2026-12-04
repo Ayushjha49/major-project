@@ -1,0 +1,678 @@
+{
+ "messages": [
+  {
+   "type": "hello",
+   "session_id": "20261204-144233-82a72e",
+   "last_seq": 3,
+   "pending_alerts": [],
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 4,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 12.0,
+    "wall": "2026-12-04T14:42:45+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000100_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 3.3011801754819626e-09,
+     "flag": false,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 12.017749999358784
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 5,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 15.0,
+    "wall": "2026-12-04T14:42:48+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000130_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 4.527606657901005e-05,
+     "flag": false,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 12.296832999709295
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 6,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 18.0,
+    "wall": "2026-12-04T14:42:51+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000160_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.0033535950375531494,
+     "flag": false,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 12.407749998601503
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 7,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 21.0,
+    "wall": "2026-12-04T14:42:54+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.9885138675866242,
+     "flag": true,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 13.082082999972044
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 8,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_created",
+    "t": 21.0,
+    "wall": "2026-12-04T14:42:54+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "alert_id": "d9c65e881542",
+    "detail": {
+     "rule": "red_threshold",
+     "reason": "p_RED 0.99 ≥ τ 0.96",
+     "p_red": 0.9885138675866242,
+     "tau": 0.9647837674797176,
+     "alert_kind": "red_threshold"
+    }
+   },
+   "alert": {
+    "alert_id": "d9c65e881542",
+    "camera": "entry",
+    "track_id": 1,
+    "kind": "red_threshold",
+    "status": "pending",
+    "created_t": 21.0,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "p_red": 0.9885138675866242,
+    "tau": 0.9647837674797176,
+    "suggested": "RED",
+    "reason": "p_RED 0.99 ≥ τ 0.96",
+    "created_wall": "2026-12-04T14:42:54+05:45",
+    "updates": [],
+    "nurse_id": null,
+    "decided_t": null,
+    "decided_wall": null,
+    "note": null,
+    "nurse_category": null,
+    "pipeline_test": true
+   },
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 9,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 24.0,
+    "wall": "2026-12-04T14:42:57+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000220_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.9988900320681928,
+     "flag": true,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 12.290125001527485
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 10,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_updated",
+    "t": 24.0,
+    "wall": "2026-12-04T14:42:57+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000220_tr001",
+    "alert_id": "d9c65e881542",
+    "detail": {
+     "rule": "red_threshold",
+     "reason": "p_RED 1.00 ≥ τ 0.96",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176,
+     "alert_kind": "red_threshold"
+    }
+   },
+   "alert": {
+    "alert_id": "d9c65e881542",
+    "camera": "entry",
+    "track_id": 1,
+    "kind": "red_threshold",
+    "status": "pending",
+    "created_t": 21.0,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "p_red": 0.9988900320681928,
+    "tau": 0.9647837674797176,
+    "suggested": "RED",
+    "reason": "p_RED 0.99 ≥ τ 0.96",
+    "created_wall": "2026-12-04T14:42:54+05:45",
+    "updates": [
+     {
+      "t": 24.0,
+      "clip_id": "entry_20261204144233_f0000220_tr001",
+      "p_red": 0.9988900320681928,
+      "rule": "red_threshold"
+     }
+    ],
+    "nurse_id": null,
+    "decided_t": null,
+    "decided_wall": null,
+    "note": null,
+    "nurse_category": null,
+    "pipeline_test": true
+   },
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 11,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_confirmed",
+    "t": 23.954571667000344,
+    "wall": "2026-12-04T14:42:57+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "alert_id": "d9c65e881542",
+    "detail": {
+     "nurse_id": "N07",
+     "note": null,
+     "nurse_category": "RED",
+     "alert_kind": "red_threshold",
+     "p_red": 0.9988900320681928
+    }
+   },
+   "alert": {
+    "alert_id": "d9c65e881542",
+    "camera": "entry",
+    "track_id": 1,
+    "kind": "red_threshold",
+    "status": "confirmed",
+    "created_t": 21.0,
+    "clip_id": "entry_20261204144233_f0000190_tr001",
+    "p_red": 0.9988900320681928,
+    "tau": 0.9647837674797176,
+    "suggested": "RED",
+    "reason": "p_RED 0.99 ≥ τ 0.96",
+    "created_wall": "2026-12-04T14:42:54+05:45",
+    "updates": [
+     {
+      "t": 24.0,
+      "clip_id": "entry_20261204144233_f0000220_tr001",
+      "p_red": 0.9988900320681928,
+      "rule": "red_threshold"
+     }
+    ],
+    "nurse_id": "N07",
+    "decided_t": 23.954571667000344,
+    "decided_wall": "2026-12-04T14:42:57+05:45",
+    "note": null,
+    "nurse_category": "RED",
+    "pipeline_test": true
+   },
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 12,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 27.0,
+    "wall": "2026-12-04T14:43:00+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000250_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.9988900320681928,
+     "flag": true,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 11.591874999794527
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 13,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_suppressed",
+    "t": 27.0,
+    "wall": "2026-12-04T14:43:00+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000250_tr001",
+    "alert_id": null,
+    "detail": {
+     "rule": "red_threshold",
+     "reason": "p_RED 1.00 ≥ τ 0.96; suppressed: nurse N07 already confirmed alert d9c65e881542",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 14,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 30.0,
+    "wall": "2026-12-04T14:43:03+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000280_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.9988900320681928,
+     "flag": true,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 67.10191599995596
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 15,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_suppressed",
+    "t": 30.0,
+    "wall": "2026-12-04T14:43:03+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000280_tr001",
+    "alert_id": null,
+    "detail": {
+     "rule": "red_threshold",
+     "reason": "p_RED 1.00 ≥ τ 0.96; suppressed: nurse N07 already confirmed alert d9c65e881542",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 16,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "prediction",
+    "t": 33.0,
+    "wall": "2026-12-04T14:43:06+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000310_tr001",
+    "alert_id": null,
+    "detail": {
+     "p_red": 0.9988900320681928,
+     "flag": true,
+     "tau": 0.9647837674797176,
+     "reason": "rescore",
+     "flags": [],
+     "latency_ms": 11.926166000193916
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 17,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "alert_suppressed",
+    "t": 33.0,
+    "wall": "2026-12-04T14:43:06+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000310_tr001",
+    "alert_id": null,
+    "detail": {
+     "rule": "red_threshold",
+     "reason": "p_RED 1.00 ≥ τ 0.96; suppressed: nurse N07 already confirmed alert d9c65e881542",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  },
+  {
+   "type": "event",
+   "seq": 18,
+   "session_id": "20261204-144233-82a72e",
+   "event": {
+    "kind": "rescore_overdue",
+    "t": 38.285419665999505,
+    "wall": "2026-12-04T14:43:11+05:45",
+    "camera": "entry",
+    "track_id": 1,
+    "clip_id": "entry_20261204144233_f0000310_tr001",
+    "alert_id": null,
+    "detail": {
+     "last_t": 33.0,
+     "last_p_red": 0.9988900320681928
+    }
+   },
+   "alert": null,
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS"
+  }
+ ],
+ "rest": {
+  "pending_before_ack": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "items": [
+    {
+     "alert_id": "d9c65e881542",
+     "camera": "entry",
+     "track_id": 1,
+     "kind": "red_threshold",
+     "status": "pending",
+     "created_t": 21.0,
+     "clip_id": "entry_20261204144233_f0000190_tr001",
+     "p_red": 0.9885138675866242,
+     "tau": 0.9647837674797176,
+     "suggested": "RED",
+     "reason": "p_RED 0.99 ≥ τ 0.96",
+     "created_wall": "2026-12-04T14:42:54+05:45",
+     "updates": [],
+     "nurse_id": null,
+     "decided_t": null,
+     "decided_wall": null,
+     "note": null,
+     "nurse_category": null,
+     "pipeline_test": true,
+     "session_id": "20261204-144233-82a72e"
+    }
+   ]
+  },
+  "queue_at_alert": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "items": [
+    {
+     "key": "entry:1",
+     "camera": "entry",
+     "track_id": 1,
+     "first_t": 1.0,
+     "last_t": 21.0,
+     "scores": 7,
+     "p_red": 0.9885138675866242,
+     "flag": true,
+     "suggested": "RED",
+     "probs": {
+      "GREEN": 1.8925933085564104e-08,
+      "YELLOW": 0.011486113487442759,
+      "RED": 0.9885138675866242
+     },
+     "clip_id": "entry_20261204144233_f0000190_tr001",
+     "reason": "rescore",
+     "quality_flags": [],
+     "overdue": false
+    }
+   ]
+  },
+  "health_at_alert": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "decision_support": "every alert needs a named nurse to confirm or dismiss it",
+   "session_id": "20261204-144233-82a72e",
+   "started": "2026-12-04T14:42:33+05:45",
+   "data_source": "synthetic",
+   "pipeline_test": true,
+   "model": {
+    "name": "posture_logreg_synthetic",
+    "run_dir": null,
+    "classical": true,
+    "needs": [
+     "pose"
+    ],
+    "temperature": 0.3906475150443751,
+    "tau": 0.9647837674797176,
+    "tau_stable": true,
+    "train_sources": [
+     "synthetic"
+    ],
+    "pipeline_test": true
+   },
+   "pipeline": {
+    "started": true,
+    "running": true,
+    "error": null
+   },
+   "stream_t": 20.942884542001046,
+   "clips_scored": 7,
+   "session_events": {
+    "prediction": 7,
+    "alert_created": 1
+   },
+   "pending_alerts": 1,
+   "last_seq": 8,
+   "overdue_timer": {
+    "every_s": 1.0,
+    "checks": 20,
+    "error": null
+   },
+   "rescore_interval_s": 3.0,
+   "ws_clients": 1,
+   "peak_rss_mb": 236.8
+  },
+  "ack": {
+   "status": 200,
+   "body": {
+    "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+    "alert": {
+     "alert_id": "d9c65e881542",
+     "camera": "entry",
+     "track_id": 1,
+     "kind": "red_threshold",
+     "status": "confirmed",
+     "created_t": 21.0,
+     "clip_id": "entry_20261204144233_f0000190_tr001",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176,
+     "suggested": "RED",
+     "reason": "p_RED 0.99 ≥ τ 0.96",
+     "created_wall": "2026-12-04T14:42:54+05:45",
+     "updates": [
+      {
+       "t": 24.0,
+       "clip_id": "entry_20261204144233_f0000220_tr001",
+       "p_red": 0.9988900320681928,
+       "rule": "red_threshold"
+      }
+     ],
+     "nurse_id": "N07",
+     "decided_t": 23.954571667000344,
+     "decided_wall": "2026-12-04T14:42:57+05:45",
+     "note": null,
+     "nurse_category": "RED",
+     "pipeline_test": true
+    },
+    "session_id": "20261204-144233-82a72e"
+   }
+  },
+  "ack_again": {
+   "status": 409,
+   "body": {
+    "detail": "alert d9c65e881542 was already confirmed by N07"
+   }
+  },
+  "health_end": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "decision_support": "every alert needs a named nurse to confirm or dismiss it",
+   "session_id": "20261204-144233-82a72e",
+   "started": "2026-12-04T14:42:33+05:45",
+   "data_source": "synthetic",
+   "pipeline_test": true,
+   "model": {
+    "name": "posture_logreg_synthetic",
+    "run_dir": null,
+    "classical": true,
+    "needs": [
+     "pose"
+    ],
+    "temperature": 0.3906475150443751,
+    "tau": 0.9647837674797176,
+    "tau_stable": true,
+    "train_sources": [
+     "synthetic"
+    ],
+    "pipeline_test": true
+   },
+   "pipeline": {
+    "started": true,
+    "running": false,
+    "error": null
+   },
+   "stream_t": 40.30554449999945,
+   "clips_scored": 11,
+   "session_events": {
+    "prediction": 11,
+    "alert_created": 1,
+    "alert_updated": 1,
+    "alert_confirmed": 1,
+    "alert_suppressed": 3,
+    "rescore_overdue": 1
+   },
+   "pending_alerts": 0,
+   "last_seq": 18,
+   "overdue_timer": {
+    "every_s": 1.0,
+    "checks": 40,
+    "error": null
+   },
+   "rescore_interval_s": 3.0,
+   "ws_clients": 0,
+   "peak_rss_mb": 236.9
+  },
+  "queue_end": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "items": [
+    {
+     "key": "entry:1",
+     "camera": "entry",
+     "track_id": 1,
+     "first_t": 1.0,
+     "last_t": 33.0,
+     "scores": 11,
+     "p_red": 0.9988900320681928,
+     "flag": true,
+     "suggested": "RED",
+     "probs": {
+      "GREEN": 8.497910810656333e-12,
+      "YELLOW": 0.001109967923309173,
+      "RED": 0.9988900320681928
+     },
+     "clip_id": "entry_20261204144233_f0000310_tr001",
+     "reason": "rescore",
+     "quality_flags": [],
+     "overdue": true
+    }
+   ]
+  },
+  "alerts_end": {
+   "watermark": "PIPELINE TEST — NOT RESEARCH RESULTS",
+   "items": [
+    {
+     "alert_id": "d9c65e881542",
+     "camera": "entry",
+     "track_id": 1,
+     "kind": "red_threshold",
+     "status": "confirmed",
+     "created_t": 21.0,
+     "clip_id": "entry_20261204144233_f0000190_tr001",
+     "p_red": 0.9988900320681928,
+     "tau": 0.9647837674797176,
+     "suggested": "RED",
+     "reason": "p_RED 0.99 ≥ τ 0.96",
+     "created_wall": "2026-12-04T14:42:54+05:45",
+     "updates": [
+      {
+       "t": 24.0,
+       "clip_id": "entry_20261204144233_f0000220_tr001",
+       "p_red": 0.9988900320681928,
+       "rule": "red_threshold"
+      }
+     ],
+     "nurse_id": "N07",
+     "decided_t": 23.954571667000344,
+     "decided_wall": "2026-12-04T14:42:57+05:45",
+     "note": null,
+     "nurse_category": "RED",
+     "pipeline_test": true,
+     "session_id": "20261204-144233-82a72e"
+    }
+   ]
+  }
+ }
+}

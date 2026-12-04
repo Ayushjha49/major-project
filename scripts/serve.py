@@ -6,7 +6,8 @@
     uv run python scripts/serve.py --run <run_dir> --input rtsp://cam --stream --source mock_ed --out ...
     ... --serve port=8001 overdue_check_s=10 --seg stride=2 engine.device=cpu   (dotted overrides)
 
-Then: http://127.0.0.1:8000/docs (OpenAPI), /health, /queue, /alerts, ws://127.0.0.1:8000/ws.
+Then: http://127.0.0.1:8000/ui/ (dashboard, after `make dashboard-build`), /docs (OpenAPI), /health,
+/queue, /alerts, ws://127.0.0.1:8000/ws.
 Acknowledge an alert (a named nurse is required):
     curl -X POST localhost:8000/alerts/<id>/ack -H 'content-type: application/json' \
          -d '{"nurse_id": "N07", "decision": "confirm"}'
@@ -27,7 +28,7 @@ import numpy as np
 
 from triage.capture import ArraySource, build_source
 from triage.core.config import load_group_config
-from triage.core.paths import OUTPUT_DIR
+from triage.core.paths import OUTPUT_DIR, PROJECT_ROOT
 from triage.core.types import DataSource
 from triage.inference import LiveTriage, load_bundle
 from triage.serve import TriageService
@@ -103,7 +104,14 @@ def main() -> None:
     def start() -> None:
         service.run_pipeline(source, seg_cfg, camera=args.camera, detector=detector, realtime=realtime)
 
-    app = create_app(service, max_page=int(serve_cfg["max_page"]), on_startup=start)
+    ui = serve_cfg.get("dashboard_dir")
+    ui_dir = (PROJECT_ROOT / str(ui)) if ui else None
+    if ui_dir is not None and not (ui_dir / "index.html").is_file():
+        print(f"no built dashboard in {ui_dir}: API only (build it with `make dashboard-build`)")
+        ui_dir = None
+    app = create_app(service, max_page=int(serve_cfg["max_page"]), on_startup=start, dashboard_dir=ui_dir)
+    if ui_dir is not None:
+        print(f"dashboard: http://{serve_cfg['host']}:{serve_cfg['port']}/ui/")
     uvicorn.run(app, host=str(serve_cfg["host"]), port=int(serve_cfg["port"]), log_level="info")
 
 
