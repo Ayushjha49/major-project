@@ -1,0 +1,11 @@
+# M13 gate: phase 1 (frozen backbone) of the proposal's model on mock-ED clips, on the lab GPU (ADR-057).
+#   python scripts/train.py mock_ed_phase1
+# Mock-ED is acted footage with scripted labels: engineering test, never research results (ADR-004).
+defaults:
+  - data: mock_ed
+  - model: timesformer_pose
+  - loss: proposal
+  - train: timesformer_phase1
+  - preprocess: default
+  - eval: default
+seed: 7

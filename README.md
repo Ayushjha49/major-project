@@ -26,6 +26,11 @@ them from the Ultralytics assets release and check the SHA-256 in `configs/pose/
 Runs never download weights by themselves. Video backbones (TimeSformer, S3D, R(2+1)D) are
 fetched once with `uv run python scripts/fetch_weights.py timesformer s3d r2plus1d_18`.
 
+Lab GPU server (training): Docker image with the locked environment, code mounted from the checkout.
+`make gpu-image`, `make gpu-env`, `make gpu-smoke`; full procedure in `docs/sops/gpu_server_runbook.md`.
+Mock-ED footage is annotated in CVAT and imported with `scripts/annotate_cvat_import.py` and
+`scripts/build_manifest.py --data mock_ed` (`docs/sops/mock_ed_annotation.md`).
+
 ## Layout
 | Path | Purpose |
 |---|---|
@@ -33,7 +38,8 @@ fetched once with `uv run python scripts/fetch_weights.py timesformer s3d r2plus
 | `configs/` | Composable YAML configs: `data/`, `model/`, `train/`, `eval/`, `serve/`, `experiment/` |
 | `scripts/` | Command-line entry points (synthetic data, training, evaluation, benchmarking) |
 | `tests/` | `unit/` per module, `integration/` end-to-end |
-| `docs/` | Technical reference, ADRs, SOPs, defence guide |
+| `docker/` | GPU server image (environment only) and compose file (M13) |
+| `docs/` | Technical reference, ADRs, SOPs (`docs/sops/`), defence guide |
 | `report/` | LaTeX final report |
 | `data/` | **Not in git.** `synthetic/`, `mock_ed/`, `pahs/`, `public/` are kept physically separate |
 | `outputs/` | **Not in git.** Run directories with config snapshot, metrics, plots, checkpoints |

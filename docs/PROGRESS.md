@@ -22,7 +22,7 @@ from synthetic data and is a pipeline test only.
 | 10 | `triage/inference` (engine, re-scoring, alerts that need a nurse, live loop) + latency benchmark | ✅ done — awaiting review | +23 tests (256 total) | `modules/inference.md`, ADR-043…046, `defence_guide.md` |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket, overdue timer) | ✅ done — awaiting review | +10 tests (266 total) | `modules/serve.md`, ADR-047…049, `defence_guide.md` |
 | 12 | `dashboard/` (React + TypeScript: queue, alerts with nurse confirm/dismiss, overdue, watermark) | ✅ done — awaiting review | +3 Python tests (269 total); 20 dashboard tests (vitest), tsc strict clean | `modules/dashboard.md`, ADR-050…052, `defence_guide.md` |
-| 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | ⏭ next (after review) | — | — |
+| 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | 🟡 setup done — awaiting review; **gate run pending** (needs mock-ED clips + lab GPU) | +26 tests (295 total); ruff + mypy clean | `modules/gpu_server.md`, `sops/gpu_server_runbook.md`, `sops/mock_ed_annotation.md`, ADR-053…057, `defence_guide.md` |
 | 14 | Docs completion, defence guide, LaTeX report | pending | — | — |
 
 ## Log
@@ -374,9 +374,83 @@ from synthetic data and is a pipeline test only.
 - Not measured: browser tab memory; behaviour with several dashboards or cameras; usability with nurses; any
   browser other than headless Chrome.
 
+### 2026-12-04 — M13 GPU server, Docker, phase configs, CVAT import (setup only)
+- No new packages. CVAT XML is read with the standard library.
+- **What could be done on the Mac is done. The plan's M13 gate (phase 1 on mock-ED clips on the lab GPU)
+  has not run.** No mock-ED recording exists, and the GPU server was not used.
+- Built:
+  - `triage/data/cvat.py`: "CVAT for video 1.1" reader. It checks the format against CVAT's documentation
+    (read 2026-12-04) and refuses what the documentation leaves open: a start frame, a frame filter, a
+    non-video mode, a version other than 1.1, a changing patient attribute (ADR-054).
+  - `triage/data/sources/mock_ed.py` (`SOURCES["mock_ed"]`):
+    - import checks against the video (frame count, size, required attributes, one acuity per
+      encounter; warnings for entry at frame 0 and for actors in several encounters);
+    - one 5 s clip per patient track, with the segmenter's window (1 s pre-roll; a test keeps the configs
+      equal) and its box sidecar;
+    - one decoding pass per recording; refuses inputs from outside `data/mock_ed/`; `build_info.json`
+      with input hashes (ADR-055).
+  - `triage/data/build.py` + `scripts/build_manifest.py`: generic adapter → label map → split → leakage
+    → manifest. `scripts/annotate_cvat_import.py`. `video_io.Mp4Writer`.
+  - `triage/training/gpu.py`:
+    - `collect_env`: versions, GPU, `nvidia-smi`, OpenCV, stale-image check, one matmul;
+    - `check_weights`: re-hashes every recorded weight file;
+    - `probe_memory`: peak memory and step time per phase × batch size with the real model, loss, AMP and
+      freezing (ADR-056).
+
+    Scripts: `scripts/check_gpu_env.py`, `scripts/probe_gpu_memory.py`.
+  - Configs (ADR-057):
+    - `train/timesformer_phase1.yaml` (identical to phase 1 of the 3-phase schedule; tested);
+    - `train/gpu_smoke.yaml`;
+    - experiments `gpu_smoke_synthetic`, `mock_ed_phase1`, `mock_ed_phases`, `pahs_phases` (config only;
+      the PAHS adapter waits for the export);
+    - `configs/data/mock_ed.yaml` rewritten for the adapter.
+  - Docker (ADR-053):
+    - `docker/Dockerfile`: environment only, `uv sync --locked`, lock hash stored;
+    - `docker/compose.yaml`: checkout bind-mounted, host user, one NVIDIA GPU;
+    - an allow-list `.dockerignore`;
+    - `make gpu-image / gpu-env / gpu-smoke`.
+
+    The locked torch 2.15.0 Linux wheel depends on `nvidia-*-cu13`, so the server driver must support
+    CUDA 13.
+  - `scripts/fetch_weights.py --pinned`: the server downloads the revision pinned in the configs and
+    never re-pins it. Without the flag, the script would take the hub's current `main` and rewrite the
+    configs, which risked different weights on the server.
+  - Docs:
+    - `docs/sops/gpu_server_runbook.md`, `docs/sops/mock_ed_annotation.md`, `docs/modules/gpu_server.md`;
+    - ADR-053…057;
+    - M13 defence-guide questions;
+    - architecture, data contract, data and training module docs, README.
+- **Checked on the Mac M2:**
+  - `scripts/check_gpu_env.py` (`outputs/env_check/20261204-152009/env.json`): all 6 recorded weight files
+    hash `ok` (YOLOv8n-pose, TimeSformer config / preprocessor / weights, S3D, R(2+1)D); CUDA not
+    available; device MPS;
+  - `scripts/annotate_cvat_import.py` stops with "no recordings.csv" (exit 1), as intended while
+    `data/mock_ed/` is empty.
+- **Not run, by choice (low memory):**
+  - the Docker daemon: **the image has not been built**; the Docker files are covered by static tests only;
+  - the memory probe and `gpu_smoke_synthetic` with the real TimeSformer. M6 already ran that model through
+    all three phases on MPS; the probe's code path is tested on `fusion_tiny`.
+- Gate: ruff + mypy clean, **295 tests pass** (26 new: 14 CVAT / mock-ED, 12 GPU setup), 65.7 s on the
+  Mac M2.
+- Not measured: anything on the GPU server (memory per phase, batch size, epoch time, latency); the importer
+  on a real CVAT export; anything on mock-ED footage.
+- Next: on the lab server, follow the runbook steps 0–6 (build, env check, acceptance test, memory probe).
+  Record mock-ED and annotate it (SOP). Then run the M13 gate, `mock_ed_phase1`.
+
 ## Open items / risks
-- TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
-  available if needed.
+- TimeSformer fine-tuning memory on the lab GPU is not yet measured. Run `scripts/probe_gpu_memory.py` on the
+  server and set `batch_size` / `grad_accum` / gradient checkpointing from it (ADR-056). The current values
+  are placeholders.
+- **M13 gate pending:** the image has not been built, and no step of `docs/sops/gpu_server_runbook.md` has run on
+  the server. The phase-1 run on mock-ED needs recordings + CVAT annotation first. Record what had to change
+  on the first server session.
+- The server driver must support CUDA 13 (locked torch wheels). If it cannot, torch must be re-locked (ADR +
+  rebuild).
+- The CVAT importer is tested on hand-written XML only: check it on the first real export (ADR-054).
+- Mock-ED splits group by encounter, not actor (appearance leakage, ADR-055). Add actor-disjoint splits
+  before mock-ED is used for anything beyond engineering tests.
+- Pose extraction does not yet read the box sidecar (`target_box`) for manifest clips. Mock-ED clips with
+  several people may need it.
 - The report must call the 3D-CNN baseline "S3D (I3D family, RGB only)" (ADR-028).
 - Licensing (ADR-023): choose a project LICENSE compatible with AGPL-3.0, and decide AGPL
   release vs Enterprise License vs Apache-2.0 backend before any PAHS deployment.
@@ -410,7 +484,7 @@ from synthetic data and is a pipeline test only.
 - Audit hash chain is not anchored outside the server (ADR-048): decide on a daily export or printout of
   the last hash.
 - Serving is one camera pipeline per process, so one dashboard tab per camera. Decide how several entrance cameras
-  are served (M13).
+  are served. This was listed for M13 and is still open: it needs the PAHS camera layout.
 - `sqlmodel` in the `serve` extra is unused; drop it at the next dependency change.
 - ultralytics 8.4 logs a "'half' is deprecated" warning on every pose call (from the M4 backend passing
   `half=`). It is harmless but noisy in live logs; pass `half` only when true.

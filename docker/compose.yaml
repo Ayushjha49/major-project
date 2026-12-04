@@ -1,0 +1,23 @@
+# Lab GPU server (M13, ADR-053). Run from the repository root:
+#   UID=$(id -u) GID=$(id -g) docker compose -f docker/compose.yaml build
+#   UID=$(id -u) GID=$(id -g) docker compose -f docker/compose.yaml run --rm triage                    # env check
+#   UID=$(id -u) GID=$(id -g) docker compose -f docker/compose.yaml run --rm triage python scripts/train.py mock_ed_phase1
+# Full procedure: docs/sops/gpu_server_runbook.md
+services:
+  triage:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: triage-env:latest
+    user: "${UID:-1000}:${GID:-1000}"     # files in outputs/ belong to the host user, not root
+    working_dir: /app
+    volumes:
+      - ..:/app                           # the git checkout: code, configs, data/, weights/, outputs/
+    shm_size: "8gb"                       # DataLoader workers pass batches through /dev/shm
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

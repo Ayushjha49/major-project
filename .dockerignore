@@ -1,0 +1,6 @@
+# Allow-list: the build context is only what the environment image needs (docker/Dockerfile).
+# Data, weights, outputs and code never enter an image layer (ADR-053).
+*
+!pyproject.toml
+!uv.lock
+!.python-version

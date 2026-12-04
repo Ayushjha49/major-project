@@ -10,15 +10,18 @@ validation logits to `triage.calibration`. It never loads the test split.
 | `data.py` | `load_manifest` (one source per manifest), `build_dataset` (from the model's input spec), `make_loader` (optional oversampling) |
 | `trainer.py` | `Trainer.fit / validate / predict`, checkpoints, exact resume |
 | `run.py` | `run_experiment`: train → predict val → calibrate → run folder |
+| `gpu.py` | M13: `collect_env`, `check_weights` (environment + weight hashes), `probe_memory` (peak GPU memory and step time per phase × batch size); see `docs/modules/gpu_server.md` |
 
 CLI: `scripts/train.py <experiment> [overrides] [--resume …/last.pt]`. Configs:
 `configs/train/default.yaml` (one phase), `configs/train/timesformer_phases.yaml` (the proposal's
-three phases), experiments `smoke_synthetic` and `timesformer_pose`.
+three phases), `timesformer_phase1.yaml` (phase 1 only, M13 gate), `gpu_smoke.yaml` (server acceptance test);
+experiments `smoke_synthetic`, `timesformer_pose`, and for the lab GPU (M13, ADR-057) `gpu_smoke_synthetic`,
+`mock_ed_phase1`, `mock_ed_phases`, `pahs_phases`. Server procedure: `docs/sops/gpu_server_runbook.md`.
 
 ```bash
 uv run python scripts/train.py smoke_synthetic                       # pose-only, CPU, synthetic
 uv run python scripts/train.py smoke_synthetic model=pose_logreg     # classical baseline
-uv run python scripts/train.py timesformer_pose data=mock_ed         # lab GPU
+python scripts/train.py mock_ed_phase1                               # lab GPU, inside the image (M13)
 uv run python scripts/train.py timesformer_pose --resume outputs/runs/timesformer_pose/<ts>/checkpoints/last.pt
 ```
 

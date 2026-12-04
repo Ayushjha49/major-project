@@ -1,0 +1,13 @@
+# The research run: three-phase fine-tuning on PAHS data (lab GPU). NOT runnable yet: the PAHS adapter
+# (triage/data/sources/pahs.py) is written only after the real export has been inspected (CLAUDE.md).
+# Before running: probe memory (scripts/probe_gpu_memory.py), set batch_size / grad_accum / gradient
+# checkpointing from it, and fix epochs from the validation curves of the mock-ED run. The test split is
+# evaluated once, at the end (scripts/evaluate.py --research).
+defaults:
+  - data: pahs
+  - model: timesformer_pose
+  - loss: proposal
+  - train: timesformer_phases
+  - preprocess: default
+  - eval: default
+seed: 7

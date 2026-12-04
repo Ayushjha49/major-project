@@ -1,0 +1,21 @@
+# Server acceptance test (ADR-057): all three phases of timesformer_phases.yaml, one epoch of 3 steps each,
+# on CUDA. It checks that the container, driver, weights, AMP, phase switching, checkpoints and calibration
+# work on the lab GPU before any real clip is used. Pipeline test only; its numbers mean nothing.
+phases:
+  - {name: phase1_frozen,  epochs: 1, lr: 1.0e-3, head_lr: 1.0e-3, video_blocks: 0}
+  - {name: phase2_partial, epochs: 1, lr: 1.0e-5, head_lr: 1.0e-4, video_blocks: 4}
+  - {name: phase3_full,    epochs: 1, lr: 1.0e-6, head_lr: 1.0e-5, video_blocks: -1}
+batch_size: 2
+grad_accum: 1
+weight_decay: 0.05
+scheduler: cosine
+warmup_frac: 0.1
+grad_clip: 1.0
+amp: true
+device: cuda
+num_workers: 2
+oversample: null
+allow_stacked_imbalance: false
+early_stopping: {monitor: macro_auc, patience: 1, min_delta: 0.0}
+deterministic: false
+max_steps_per_epoch: 3

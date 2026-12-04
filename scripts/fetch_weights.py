@@ -5,6 +5,7 @@ the one place that does, so what was fetched, from where and with which hash is 
 
     uv run python scripts/fetch_weights.py timesformer s3d r2plus1d_18
     uv run python scripts/fetch_weights.py all
+    python scripts/fetch_weights.py all --pinned      # lab GPU server: the snapshot pinned in configs (M13)
 
 * ``timesformer``: HuggingFace ``facebook/timesformer-base-finetuned-k400`` (config, weights,
   preprocessor_config.json). The commit hash is written into configs/model/timesformer*.yaml
@@ -38,11 +39,19 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def fetch_timesformer() -> dict[str, object]:
+def pinned_revision() -> str:
+    """The TimeSformer revision the configs are pinned to (configs/model/timesformer.yaml)."""
+    m = re.search(r"revision:\s*([0-9a-f]{40})", (CONFIG_DIR / "model" / "timesformer.yaml").read_text())
+    if m is None:
+        raise SystemExit("no 40-character revision pinned in configs/model/timesformer.yaml")
+    return m.group(1)
+
+
+def fetch_timesformer(pinned: bool = False) -> dict[str, object]:
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     from huggingface_hub import HfApi, snapshot_download
 
-    revision = HfApi().model_info(HF_REPO).sha
+    revision = pinned_revision() if pinned else HfApi().model_info(HF_REPO).sha
     patterns = ["config.json", "preprocessor_config.json", "*.safetensors"]
     path = Path(snapshot_download(HF_REPO, revision=revision, allow_patterns=patterns))
     if not list(path.glob("*.safetensors")):
@@ -50,6 +59,8 @@ def fetch_timesformer() -> dict[str, object]:
             snapshot_download(HF_REPO, revision=revision, allow_patterns=[*patterns, "pytorch_model.bin"])
         )
     files = {p.name: sha256(p) for p in sorted(path.iterdir()) if p.is_file()}
+    if pinned:  # a second machine reproduces the pinned snapshot; configs stay untouched
+        return {"repo": HF_REPO, "revision": revision, "files": files}
     for cfg in sorted((CONFIG_DIR / "model").glob("timesformer*.yaml")):
         text = cfg.read_text()
         new = re.sub(r"(revision:\s*)(\S+)", rf"\g<1>{revision}", text, count=1)
@@ -79,13 +90,25 @@ def fetch_torchvision(arch: str) -> dict[str, object]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="+", help=f"timesformer, {', '.join(TV_ARCHS)} or all")
+    ap.add_argument(
+        "--pinned",
+        action="store_true",
+        help="fetch the TimeSformer revision already pinned in the configs (second machine, e.g. the lab "
+        "GPU server); never re-pin; refuse if a file differs from the hash in video_weights.json",
+    )
     args = ap.parse_args()
     names = ["timesformer", *TV_ARCHS[:2]] if args.names == ["all"] else args.names
     out_path = PROJECT_ROOT / "weights" / "video_weights.json"
     summary = json.loads(out_path.read_text()) if out_path.is_file() else {}
     for name in names:
         if name == "timesformer":
-            summary[name] = fetch_timesformer()
+            got = fetch_timesformer(pinned=args.pinned)
+            old = summary.get(name)
+            if args.pinned and old and old.get("files") != got["files"]:
+                raise SystemExit(
+                    f"TimeSformer files differ from the recorded hashes: {old['files']} vs {got['files']}"
+                )
+            summary[name] = got
         elif name in TV_ARCHS:
             summary[name] = fetch_torchvision(name)
         else:

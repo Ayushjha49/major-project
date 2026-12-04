@@ -130,3 +130,34 @@ def write_video(path: Path | str, frames: np.ndarray, fps: float) -> None:
     for f in frames:
         writer.write(cv2.cvtColor(f, cv2.COLOR_RGB2BGR))
     writer.release()
+
+
+class Mp4Writer:
+    """Write uint8 RGB frames one at a time (mp4v), so long recordings are cut without holding a clip in
+    memory. Use as a context manager; ``count`` is the number of frames written."""
+
+    def __init__(self, path: Path | str, fps: float, frame_hw: tuple[int, int]) -> None:
+        import cv2
+
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        h, w = frame_hw
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")  # type: ignore[attr-defined]
+        self._w = cv2.VideoWriter(str(self.path), fourcc, fps, (w, h))
+        if not self._w.isOpened():
+            raise OSError(f"cannot open writer for {self.path}")
+        self._cv2 = cv2
+        self.count = 0
+
+    def write(self, frame: np.ndarray) -> None:
+        self._w.write(self._cv2.cvtColor(frame, self._cv2.COLOR_RGB2BGR))
+        self.count += 1
+
+    def close(self) -> None:
+        self._w.release()
+
+    def __enter__(self) -> Mp4Writer:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()

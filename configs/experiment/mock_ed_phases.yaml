@@ -1,0 +1,11 @@
+# All three phases of the proposal's schedule on mock-ED clips (lab GPU), after mock_ed_phase1 has run.
+#   python scripts/train.py mock_ed_phases train.device=cuda
+# Engineering test on acted footage, never research results (ADR-004).
+defaults:
+  - data: mock_ed
+  - model: timesformer_pose
+  - loss: proposal
+  - train: timesformer_phases
+  - preprocess: default
+  - eval: default
+seed: 7

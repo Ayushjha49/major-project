@@ -38,6 +38,18 @@ supervisors before training.*
 
 > The target is **outcome-based acuity**, not the nurse's triage category. Report it that way.
 
+## Mock-ED (M13)
+`triage/data/sources/mock_ed.py` is the first adapter for real footage. Its input is:
+- `recordings.csv`;
+- the camera recordings;
+- one "CVAT for video 1.1" XML per recording.
+
+It emits: `clip_id` = `<recording>_t<track>`; `patient_id` = scripted `encounter_id`; `label` = scripted
+acuity; `video_path` = `clips/<clip_id>.mp4`; `t_start` / `t_end` / `fps`; `camera`; `arrival_ts`
+(recording start + entry); `activity_tag`. `outcome_raw`, `nurse_triage`, `age` and `sex` are empty: the
+encounters are acted. Build it with `scripts/build_manifest.py --data mock_ed`. Protocol:
+`docs/sops/mock_ed_annotation.md`. It is never research data (ADR-004, ADR-055).
+
 ## Adding the real PAHS data (checklist)
 1. Inspect the delivered export: video layout (continuous recordings or pre-cut clips?), EMR
    fields, id linkage, timestamps, time zone.
@@ -47,7 +59,9 @@ supervisors before training.*
    `t_end`, `camera`, `wall_start`, `entry_frame`, box sidecar) without patient ids or labels; the
    adapter links each clip to an EMR record by camera and arrival time. Draw the entrance polygon
    for each camera first (`configs/segmentation/`).
-3. Fill in `configs/data/pahs.yaml` (`build:` kwargs, `label_map`, split strategy `temporal`).
+3. Fill in `configs/data/pahs.yaml` (`build:` kwargs, `label_map`, split strategy `temporal`). Then
+   `scripts/build_manifest.py --data pahs` runs adapter → label map → split → leakage check → manifest
+   (`triage.data.build`, M13).
 4. Run `validate_manifest` and resolve every error. Read every warning.
 5. Run `scripts/extract_pose.py` to fill `pose_path`.
 6. Check `split_summary`: is the RED count in the test split enough? (The evaluation report's
