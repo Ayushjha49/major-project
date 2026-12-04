@@ -22,23 +22,27 @@ export function Dashboard({ state, onDecide, now }: Props) {
     <div className={state.watermark ? "app has-watermark" : "app"}>
       <Watermark text={state.watermark} />
       <StatusBar state={state} />
-      <Problems state={state} now={now} />
-      <div className="nurse">
-        <label>
-          Your staff ID <input value={nurseId} maxLength={64} onChange={(e) => setNurseId(e.target.value)} placeholder="e.g. N07" />
-        </label>
-        <span className="hint">Recorded with every decision. Not verified yet: no login (deployment blocker).</span>
+      <div className="page">
+        <Problems state={state} now={now} />
+        <div className="nurse">
+          <label className={nurseId.trim() ? "staff" : "staff staff-empty"}>
+            <span>Your staff ID</span>
+            <input value={nurseId} maxLength={64} onChange={(e) => setNurseId(e.target.value)} placeholder="e.g. N07" />
+          </label>
+          <span className="hint">Recorded with every decision. Not verified yet: no login (deployment blocker).</span>
+        </div>
+        <main className="main">
+          <AlertsPanel pending={state.pending} queue={state.queue} nurseId={nurseId} sessionId={state.sessionId}
+            onDecide={onDecide} />
+          <div className="grid">
+            <QueueTable queue={state.queue} pending={state.pending} streamT={state.streamT} tau={state.health?.model.tau ?? null} />
+            <aside className="col">
+              <OverduePanel queue={state.queue} streamT={state.streamT} interval={state.health?.rescore_interval_s ?? null} />
+              <DecisionsPanel decided={state.decided} />
+            </aside>
+          </div>
+        </main>
       </div>
-      <main className="grid">
-        <div className="col">
-          <AlertsPanel pending={state.pending} nurseId={nurseId} sessionId={state.sessionId} onDecide={onDecide} />
-          <OverduePanel queue={state.queue} streamT={state.streamT} interval={state.health?.rescore_interval_s ?? null} />
-        </div>
-        <div className="col">
-          <QueueTable queue={state.queue} pending={state.pending} streamT={state.streamT} tau={state.health?.model.tau ?? null} />
-          <DecisionsPanel decided={state.decided} />
-        </div>
-      </main>
     </div>
   );
 }

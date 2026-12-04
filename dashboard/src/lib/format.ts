@@ -32,7 +32,14 @@ export function fmtWall(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+/** Plain-language alert types (the technical rule is in each card's details). */
 export const ALERT_KIND: Record<string, string> = {
-  red_threshold: "RED threshold reached",
-  rising_trend: "Rising RED score",
+  red_threshold: "Above the RED alert level",
+  rising_trend: "RED risk rising",
 };
+
+/** Tooltip for "RED risk": the technical name and meaning of the number. */
+export function riskTip(tau: number | null | undefined): string {
+  return `RED risk = p_RED, the model's calibrated probability of RED (0 to 1).` +
+    (tau !== null && tau !== undefined ? ` RED is suggested at p_RED ≥ τ = ${fmtP(tau)} (the RED alert level).` : "");
+}
