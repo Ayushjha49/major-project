@@ -87,7 +87,8 @@ export function OverduePanel({ queue, streamT, interval }: { queue: QueueItem[];
             {overdue.map((q) => (
               <li key={q.key}>
                 <div className="list-main">
-                  <strong className="pid">{q.camera} · #{q.track_id}</strong>
+                  <strong className="pid">Patient #{q.track_id}</strong>
+                  <span className="muted small">{q.camera}</span>
                   <span className="muted">last scored {lastScored(q, streamT)}</span>
                 </div>
                 <div className="list-sub muted">

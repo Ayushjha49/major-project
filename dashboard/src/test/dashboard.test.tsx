@@ -65,7 +65,7 @@ describe("Dashboard", () => {
       streamT: session.rest.health_end.stream_t });
     render(<Dashboard state={s} onDecide={vi.fn()} now={0} />);
     const overdue = screen.getByRole("region", { name: /Not re-assessed/ });
-    expect(within(overdue).getByText(/entry · #1/)).toBeTruthy();
+    expect(within(overdue).getByText("Patient #1")).toBeTruthy();
     expect(within(overdue).getByText(/check on the patient in person/)).toBeTruthy();
     const decisions = screen.getByRole("region", { name: "Recent decisions" });
     expect(within(decisions).getByText("confirmed")).toBeTruthy();

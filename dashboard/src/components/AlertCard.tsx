@@ -51,23 +51,16 @@ export function AlertCard({ alert: a, nurseId, currentSession, arrivedT, onDecid
       <header className="alert-head">
         <CategoryChip category={a.suggested} size="lg" />
         <h3>
-          <span className="sep" aria-hidden="true">·</span> Patient #{a.track_id}{" "}
-          <span className="sep" aria-hidden="true">·</span>{" "}
+          Patient #{a.track_id} <span className="sep" aria-hidden="true">·</span>{" "}
           {arrivedT !== null && arrivedT !== undefined ? `arrived ${fmtStream(arrivedT)}` : `alert at ${fmtStream(a.created_t)}`}
         </h3>
+        <p className="alert-line">
+          <strong>{ALERT_KIND[a.kind] ?? a.kind}</strong>
+          <span className="muted"> · raised {fmtWall(a.created_wall)} · {a.camera} camera</span>
+        </p>
       </header>
-      <p className="alert-line">
-        <strong>{ALERT_KIND[a.kind] ?? a.kind}</strong>
-        <span className="muted"> · raised {fmtWall(a.created_wall)} · {a.camera} camera</span>
-      </p>
       {earlier && <p className="earlier">From an earlier server session ({a.session_id}). Still awaiting a decision.</p>}
 
-      {!choice && (
-        <div className="actions">
-          <button type="button" className="btn btn-confirm" onClick={() => setChoice("confirm")}>{LABEL.confirm}</button>
-          <button type="button" className="btn btn-dismiss" onClick={() => setChoice("dismiss")}>{LABEL.dismiss}</button>
-        </div>
-      )}
       {choice && (
         <div className="decide">
           <p className="decide-title">{LABEL[choice]}</p>
@@ -98,27 +91,35 @@ export function AlertCard({ alert: a, nurseId, currentSession, arrivedT, onDecid
       )}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <details className="more">
-        <summary>Details</summary>
-        <dl className="kv">
-          <dt title={riskTip(a.tau)}>RED risk at alert (p<sub>RED</sub>)</dt>
-          <dd className="num">{fmtP(a.p_red)}</dd>
-          <dt>RED alert level (τ)</dt>
-          <dd className="num">{fmtP(a.tau)}</dd>
-          <dt>Model's reason</dt>
-          <dd>{a.reason}</dd>
-          {latest && (
-            <>
-              <dt>Later scores</dt>
-              <dd>{a.updates.length}, latest p<sub>RED</sub> {fmtP(latest.p_red)} at {fmtStream(latest.t)}</dd>
-            </>
-          )}
-          <dt>Raised</dt>
-          <dd>{fmtWall(a.created_wall)} (stream {fmtStream(a.created_t)})</dd>
-          <dt>Camera · track</dt>
-          <dd>{a.camera} · #{a.track_id}</dd>
-        </dl>
-      </details>
+      <div className="card-foot">
+        {!choice && (
+          <div className="actions">
+            <button type="button" className="btn btn-confirm" onClick={() => setChoice("confirm")}>{LABEL.confirm}</button>
+            <button type="button" className="btn btn-dismiss" onClick={() => setChoice("dismiss")}>{LABEL.dismiss}</button>
+          </div>
+        )}
+        <details className="more">
+          <summary>Details</summary>
+          <dl className="kv">
+            <dt title={riskTip(a.tau)}>RED risk at alert (p<sub>RED</sub>)</dt>
+            <dd className="num">{fmtP(a.p_red)}</dd>
+            <dt>RED alert level (τ)</dt>
+            <dd className="num">{fmtP(a.tau)}</dd>
+            <dt>Model's reason</dt>
+            <dd>{a.reason}</dd>
+            {latest && (
+              <>
+                <dt>Later scores</dt>
+                <dd>{a.updates.length}, latest p<sub>RED</sub> {fmtP(latest.p_red)} at {fmtStream(latest.t)}</dd>
+              </>
+            )}
+            <dt>Raised</dt>
+            <dd>{fmtWall(a.created_wall)} (stream {fmtStream(a.created_t)})</dd>
+            <dt>Camera · track</dt>
+            <dd>{a.camera} · #{a.track_id}</dd>
+          </dl>
+        </details>
+      </div>
     </article>
   );
 }

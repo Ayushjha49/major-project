@@ -127,10 +127,13 @@ API contract and the tests are unchanged.
   * the queue, with "Not re-assessed" and "Recent decisions" beside it. Below 1100 px they stack.
 * Category badges are solid colour **with the word** (`RED`, `YELLOW`, `GREEN`), in three sizes. Colour
   is never the only signal.
-* An alert card reads "RED · Patient #1 · arrived 00:01". Below it come one plain line ("Above the RED
-  alert level" or "RED risk rising"), the time it was raised and the two decision buttons. A collapsed
-  **Details** holds the technical values: p_RED and τ at the alert, the server's reason, later scores,
-  camera and times.
+* An alert card is compact. The badge is followed by "Patient #1 · arrived 00:01" and one plain line
+  ("Above the RED alert level" or "RED risk rising"), with the time it was raised and the camera. The two
+  decision buttons share a row with a collapsed **Details**, which holds the technical values: p_RED and
+  τ at the alert, the server's reason, later scores, camera and times. On a 1440×900 screen, with two
+  alerts pending, the six-row queue fits without scrolling.
+* Patients are named "Patient #N" everywhere (alerts, queue, Not re-assessed, decisions). The camera
+  name is shown beside it in small text.
 * On-screen labels are plain: "RED risk" for p_RED, "RED alert level" for τ. The technical names are in
   tooltips (the column header, each risk value with all three probabilities) and in *Model details*.
 * Queue cells do not wrap. Each row has a colour stripe matching its badge. Times and scores use tabular
@@ -144,7 +147,7 @@ API contract and the tests are unchanged.
 
 It keeps no event log: the audit log is on the server. Each re-read replaces lists instead of
 appending to them. One WebSocket per tab; the queue is re-read at most twice a second, the health every
-5 s. The built bundle is 241.1 kB of JavaScript (75.3 kB gzip) and 10.4 kB of CSS (2.8 kB gzip), measured
+5 s. The built bundle is 241.1 kB of JavaScript (75.3 kB gzip) and 10.7 kB of CSS (2.9 kB gzip), measured
 after the redesign (ADR-060).
 
 ## Tests
