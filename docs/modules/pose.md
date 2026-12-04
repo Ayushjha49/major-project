@@ -135,6 +135,7 @@ sampler indices.
 `bus.jpg`, RGB handling, video extraction, weights hash in `describe()`, missing-weights error.
 
 ## Limitations
+* License: ultralytics and its weights are AGPL-3.0; see ADR-023 before any deployment.
 * YOLOv8n is the smallest model; accuracy on overhead CCTV is unknown until mock-ED footage
   exists. Larger variants (`yolov8s/m-pose`) are a config change.
 * `iou_track` is a simple tracker for offline clips. Live identity over 5-minute re-scoring needs

@@ -222,3 +222,22 @@ covered, box side 0.19–0.21 of person height for the 3 full-body people, about
 head (`outputs/head_box_check/20261203-232057/`). The box parameters stay unchanged.
 **Still open.** No mock-ED footage exists (`data/mock_ed/` is empty). The check must be repeated
 on the first mock-ED clips (overhead view, low resolution) before any footage is exported.
+
+## ADR-023 Ultralytics (YOLOv8) is AGPL-3.0: fine for the study, a decision for deployment
+**Context.** The installed `ultralytics` package declares AGPL-3.0 (package metadata), and
+Ultralytics applies the same license to its pretrained weights. M9 also plans to use its ByteTrack
+wrapper. AGPL-3.0 is copyleft with a network clause: anyone who distributes the software, or lets
+users interact with a modified version over a network, must offer the complete corresponding
+source under AGPL-3.0. Ultralytics sells an Enterprise License for use without these terms.
+**Decision.**
+* **Academic project (now):** keep YOLOv8n-pose. Research and a university project are allowed;
+  we keep the code ready to publish under AGPL-3.0 if needed, and we credit Ultralytics.
+* **Hospital deployment (later, not in project scope):** before the system runs at PAHS as a
+  service, the team, the university and the hospital must choose one of: (a) release the whole
+  application under AGPL-3.0, (b) buy an Ultralytics Enterprise License, or (c) switch to a
+  permissively licensed backend (e.g. MediaPipe or RTMPose/MMPose, Apache-2.0) and retrain.
+* The backend sits behind the `PoseBackend` registry (ADR-016), so (c) is a new adapter plus
+  retraining, not a redesign.
+**Consequences.** No project LICENSE has been chosen yet; it must be compatible with AGPL-3.0
+while ultralytics is a dependency. This ADR is an engineering note, not legal advice; the
+university and PAHS should confirm before deployment.
