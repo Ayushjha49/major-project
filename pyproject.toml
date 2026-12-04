@@ -16,7 +16,7 @@ dependencies = [
 # Added milestone by milestone; kept optional so the core stays light.
 eval = ["scikit-learn>=1.5", "scipy>=1.13", "matplotlib>=3.8", "jinja2>=3.1"]
 vision = ["opencv-python>=4.10", "av>=12.0"]  # not -headless: ultralytics requires opencv-python (one cv2 only)
-ml = ["torch>=2.3", "torchvision>=0.18", "transformers>=4.44", "xgboost>=2.1"]
+ml = ["torch>=2.3", "torchvision>=0.18", "transformers>=4.44"]  # no xgboost: OpenMP clash with torch (ADR-030)
 pose = ["ultralytics>=8.2"]
 serve = ["fastapi>=0.111", "uvicorn[standard]>=0.30", "sqlmodel>=0.0.21", "httpx>=0.27"]
 

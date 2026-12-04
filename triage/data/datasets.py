@@ -27,12 +27,20 @@ FrameSampler = Callable[[int, float | None], np.ndarray]
 Transform = Callable[[np.ndarray], Any]
 
 
-def load_pose_array(path: Path) -> np.ndarray:
-    """Keypoints (T, 17, 3) from a ``.npy`` array or a pose-cache ``.npz`` (key ``keypoints``)."""
+def load_pose(path: Path) -> tuple[np.ndarray, tuple[int, int] | None]:
+    """(keypoints (T, 17, 3) as stored — x, y fractions of the frame —, frame (H, W) or None).
+
+    Pose-cache ``.npz`` files carry ``frame_hw``; plain ``.npy`` arrays do not."""
     if path.suffix == ".npz":
         with np.load(path) as z:
-            return z["keypoints"].astype(np.float32)
-    return np.load(path).astype(np.float32)
+            hw = tuple(int(v) for v in z["frame_hw"]) if "frame_hw" in z else None
+            return z["keypoints"].astype(np.float32), hw  # type: ignore[return-value]
+    return np.load(path).astype(np.float32), None
+
+
+def load_pose_array(path: Path) -> np.ndarray:
+    """Keypoints (T, 17, 3) from a ``.npy`` array or a pose-cache ``.npz`` (key ``keypoints``)."""
+    return load_pose(path)[0]
 
 
 class ClipDataset:
@@ -48,7 +56,14 @@ class ClipDataset:
         video_transform: Transform | None = None,
         pose_transform: Transform | None = None,
         require_labels: bool = True,
+        pose_units: str = "frame",
+        pose_frame_hw: tuple[int, int] | None = None,
     ) -> None:
+        """``pose_units``: "frame" returns keypoints as stored (fractions of the frame); "pixels"
+        converts them with the file's ``frame_hw`` or, for files without it, ``pose_frame_hw``.
+        Geometry (body normalisation, angles) must be done in pixels (ADR-017)."""
+        if pose_units not in ("frame", "pixels"):
+            raise ValueError("pose_units must be 'frame' or 'pixels'")
         df = manifest if split is None else manifest[manifest["split"] == split]
         if require_labels:
             df = df[df["label"].notna()]
@@ -59,6 +74,8 @@ class ClipDataset:
         self.frame_sampler = frame_sampler
         self.video_transform = video_transform
         self.pose_transform = pose_transform
+        self.pose_units = pose_units
+        self.pose_frame_hw = pose_frame_hw
         if load_pose and self.df["pose_path"].isna().any():
             raise ValueError("load_pose=True but some clips have no pose_path (run extract_pose first)")
         if load_video and self.df["video_path"].isna().any():
@@ -86,7 +103,15 @@ class ClipDataset:
             if self.video_transform is not None:
                 video = self.video_transform(video)
         if self.load_pose:
-            pose = load_pose_array(self.root / str(row["pose_path"]))
+            path = self.root / str(row["pose_path"])
+            pose, hw = load_pose(path)
+            if self.pose_units == "pixels":
+                hw = hw or self.pose_frame_hw
+                if hw is None:
+                    raise ValueError(f"frame size unknown for {path}; pass pose_frame_hw=(H, W)")
+                pose = pose.copy()
+                pose[..., 0] *= hw[1]
+                pose[..., 1] *= hw[0]
             if self.pose_transform is not None:
                 pose = self.pose_transform(pose)
         label = None if pd.isna(row["label"]) else int(TriageClass.from_name(str(row["label"])))

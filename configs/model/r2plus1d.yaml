@@ -1,0 +1,4 @@
+# Cheaper 3D-CNN baseline: R(2+1)D-18, Kinetics-400, 16 frames at 112².
+name: video_net
+backbone: {name: video_cnn, arch: r2plus1d_18, pretrained: true, allow_download: false, num_frames: 16}
+head: {hidden: 256, dropout: 0.2, prior: null}

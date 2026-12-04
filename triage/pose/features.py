@@ -9,14 +9,14 @@ Two outputs:
    the view). Posture and motion stay. One scale per clip, not per frame, keeps real changes
    such as crouching visible.
 2. **Named clip features** (dict of floats): interpretable gait and posture measures for the
-   pose-only logistic regression / XGBoost baselines and for explaining predictions (SHAP, M8).
+   pose-only logistic regression / gradient-boosting baselines and for explaining predictions (SHAP, M8).
 
 Coordinates must be **pixels** before any geometry. Keypoints are stored normalised to the frame
 (x/W, y/H), and on a 16:9 frame one unit of x is 1.78 units of y, so angles and distances
 computed in those coordinates would be wrong. Use ``to_pixels`` first.
 
 Missing keypoints (confidence < ``min_conf``) never take part in a computation; a feature that
-cannot be computed is NaN (XGBoost handles NaN natively; linear models need imputation, M5).
+cannot be computed is NaN (gradient boosting handles NaN natively; logistic regression imputes, M5).
 """
 
 from __future__ import annotations
@@ -255,3 +255,70 @@ def sequence_features(
         "filled_frac": float(mask.mean()),
         **info,
     }
+
+
+class PoseModelInput:
+    """Pose transform for the neural models: pixel keypoints (T, 17, 3) → (num_frames, 17, 3) float32.
+
+    Steps: fill short gaps → body-normalise (hip-centred, clip torso scale) → crop or zero-pad in
+    time to ``num_frames``. Time is cropped or padded, **never resampled**: resampling a 7 s clip
+    into 75 frames would make the patient look faster, and speed is a triage signal. Padded and
+    missing frames are all zeros (confidence 0), which the pose encoder masks out.
+
+    Use with ``ClipDataset(pose_units="pixels", pose_transform=PoseModelInput(...))``.
+    """
+
+    def __init__(self, num_frames: int = 75, min_conf: float = 0.3, max_gap: int = 5, crop: str = "center"):
+        if num_frames < 1:
+            raise ValueError("num_frames must be >= 1")
+        if crop not in ("center", "start"):
+            raise ValueError("crop must be 'center' or 'start'")
+        self.num_frames, self.min_conf, self.max_gap, self.crop = num_frames, min_conf, max_gap, crop
+
+    def __call__(self, kp_px: np.ndarray) -> np.ndarray:
+        kp = np.asarray(kp_px, np.float32)
+        if kp.ndim != 3 or kp.shape[1:] != (NUM_KEYPOINTS, 3):
+            raise ValueError(f"expected (T, {NUM_KEYPOINTS}, 3) pixel keypoints, got {kp.shape}")
+        filled, _ = fill_gaps(kp, self.min_conf, self.max_gap)
+        norm, _ = body_normalize(filled, self.min_conf)
+        T, n = len(norm), self.num_frames
+        if n <= T:
+            start = (T - n) // 2 if self.crop == "center" else 0
+            out = norm[start : start + n]
+        else:
+            out = np.concatenate([norm, np.zeros((n - T, NUM_KEYPOINTS, 3), norm.dtype)])
+        return np.ascontiguousarray(out, dtype=np.float32)
+
+
+def feature_table(
+    manifest: Any,
+    root: Any,
+    *,
+    min_conf: float = 0.3,
+    max_gap: int = 5,
+    lying_deg: float = 60.0,
+    frame_hw: tuple[int, int] | None = None,
+) -> Any:
+    """Clip-level features (one row per manifest clip, columns ``CLIP_FEATURE_NAMES``) for the
+    classical baselines. Pose-cache ``.npz`` files supply their own fps and frame size; plain
+    ``.npy`` files use the manifest ``fps`` and ``frame_hw``. NaN = not computable (ADR-020)."""
+    from pathlib import Path
+
+    import pandas as pd
+
+    from triage.data.datasets import load_pose
+
+    rows = []
+    for _, r in manifest.iterrows():
+        path = Path(root) / str(r["pose_path"])
+        kp, hw = load_pose(path)
+        fps = float(r["fps"]) if "fps" in r and pd.notna(r["fps"]) else None
+        if path.suffix == ".npz":
+            with np.load(path) as z:
+                fps = float(z["fps"]) if "fps" in z else fps
+        hw = hw or frame_hw
+        if hw is None or not fps:
+            raise ValueError(f"{path}: frame size or fps unknown (pass frame_hw / set manifest fps)")
+        filled, _ = fill_gaps(kp, min_conf, max_gap)
+        rows.append(clip_features(to_pixels(filled, hw), fps, min_conf, lying_deg))
+    return pd.DataFrame(rows, columns=list(CLIP_FEATURE_NAMES), index=manifest.index)

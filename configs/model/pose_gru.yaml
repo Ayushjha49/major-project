@@ -1,0 +1,5 @@
+# Pose stream with a bidirectional GRU over frames instead of pooling (ablation of pose_mlp).
+name: pose_net
+pose_encoder: {hidden_dim: 128, out_dim: 64, temporal: gru, use_velocity: true, dropout: 0.1}
+head: {hidden: 64, dropout: 0.2, prior: null}
+pose_input: {num_frames: 75, min_conf: 0.3, max_gap: 5}

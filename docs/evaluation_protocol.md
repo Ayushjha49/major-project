@@ -47,7 +47,7 @@ is the wrong trade-off for triage.
 |---|---|
 | Prevalence / majority class | trivial floor |
 | Nurse triage category (`nurse_triage`, same patients) | **the key clinical comparator**; the PAHS export must include it |
-| Pose features + logistic regression / XGBoost | Milestone 5 |
+| Pose features + logistic regression / gradient boosting (`pose_logreg`, `pose_gbm`) | Milestone 5 |
 | I3D-style 3D CNN | Milestone 5 |
 | TimeSformer video-only (ablation without pose) | Milestone 5 |
 | TimeSformer + pose (proposed) | Milestone 5 |

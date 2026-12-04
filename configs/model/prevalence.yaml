@@ -1,0 +1,2 @@
+# Floor baseline: predicts the training class frequencies for every clip (AUC = 0.5).
+name: prevalence

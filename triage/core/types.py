@@ -76,8 +76,9 @@ COCO_KEYPOINTS: tuple[str, ...] = (
 class Sample:
     """One model input: a sampled video clip plus its pose sequence.
 
-    video: (T, C, H, W) float in [0, 1] (normalisation is applied by the model's transform)
-    pose:  (Tp, 17, 3) float with (x, y, confidence); x, y normalised to the person bbox
+    video: (T, C, H, W) float32, normalised with the backbone's mean/std (``VideoInputSpec``)
+    pose:  (Tp, 17, 3) float32 (x, y, confidence). As stored, x and y are fractions of the frame
+           (ADR-017); after ``triage.pose.features.PoseModelInput`` they are body-normalised.
     label: class index or None (unlabelled / live inference)
     """
 
@@ -153,3 +154,46 @@ class PoseSequence:
         out[..., 0] *= W
         out[..., 1] *= H
         return out
+
+
+@dataclass(frozen=True)
+class VideoInputSpec:
+    """What a video backbone expects. Preprocessing is configured from this (ADR-013, ADR-024),
+    so the mean/std come from the checkpoint rather than being typed into a config by hand."""
+
+    num_frames: int
+    image_size: int
+    mean: tuple[float, float, float]
+    std: tuple[float, float, float]
+    min_frames: int = 1  # e.g. S3D needs >= 14 frames
+
+
+@dataclass
+class ModelBatch:
+    """A collated batch for the neural models (torch tensors, typed Any to keep core torch-free).
+
+    video:  (B, T, C, H, W) or None      pose: (B, Tp, 17, 3) or None
+    labels: (B,) int64 or None (unlabelled)
+    """
+
+    clip_ids: list[str]
+    video: Any | None = None
+    pose: Any | None = None
+    labels: Any | None = None
+
+    def __len__(self) -> int:
+        return len(self.clip_ids)
+
+
+@dataclass
+class ModelOutput:
+    """Output of every neural model.
+
+    logits:     (B, 3) main prediction (index order GREEN, YELLOW, RED)
+    aux_logits: auxiliary heads by name, e.g. {"pose": (B, 3)} for the fusion model's pose head
+    embedding:  (B, D) representation fed to the main head (for analysis / XAI)
+    """
+
+    logits: Any
+    aux_logits: dict[str, Any] = field(default_factory=dict)
+    embedding: Any | None = None

@@ -14,8 +14,8 @@ from synthetic data and is a pipeline test only.
 | 2 | `triage/evaluation` (metrics, CIs, calibration, clinical, subgroups, errors, compare, plots, report) | ✅ done | +20 tests (72 total) | `modules/evaluation.md`, `evaluation_protocol.md`, ADR-008, 009 |
 | 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
 | 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done | +25 tests (127 total) | `modules/pose.md`, ADR-016…023, `defence_guide.md` |
-| 5 | `triage/models` + `triage/losses` (pose MLP, classical baselines, TimeSformer, fusion, I3D) | ⏭ next (after review) | — | — |
-| 6 | `triage/training` + `triage/calibration` | pending | — | — |
+| 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done — awaiting review | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
+| 6 | `triage/training` + `triage/calibration` | ⏭ next (after review) | — | — |
 | 7 | End-to-end synthetic experiment (`make smoke`) | pending | — | — |
 | 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | pending | — | — |
 | 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | pending | — | — |
@@ -90,7 +90,40 @@ from synthetic data and is a pipeline test only.
 - Head-box sheet (`outputs/head_box_check/20261203-232057/`) reviewed by the team: all faces covered.
 - ADR-023 added: Ultralytics AGPL-3.0, academic use vs hospital deployment.
 
+### 2026-12-04 — M5 models and losses
+- Installed with uv: `ml` extra (torchvision 0.29.2, transformers 5.25.1; torch 2.15.0 already
+  present). XGBoost 3.2.0 was installed, then removed (ADR-030).
+- Weights fetched with `scripts/fetch_weights.py` (recorded in `weights/video_weights.json`, not in git):
+  TimeSformer-K400 at revision `8aaf40ea…` (pinned in `configs/model/timesformer*.yaml`;
+  `pytorch_model.bin` sha256 `bdb26446…`), S3D (`s3d-d76dad2f.pth`), R(2+1)D-18
+  (`r2plus1d_18-91a641e6.pth`).
+- Built:
+  - Contracts in `core.types`: `ModelBatch`, `ModelOutput`, `VideoInputSpec`.
+  - `triage/models`: pose encoder, TimeSformer and torchvision 3D-CNN backbones, `TriageNet`
+    (pose / video / fusion), freezing schedule, classical baselines (prevalence, logistic
+    regression, gradient boosting).
+  - `triage/losses`: CE, focal, composite (the proposal's loss with a defined consistency term),
+    class-weight schemes.
+  - `PoseModelInput` and `feature_table` in `pose.features`; `ClipDataset(pose_units="pixels")`.
+- Checked against the real checkpoints: TimeSformer input spec (8 × 224², mean/std) equals the
+  checkpoint's own processor. Only the K400 classifier weights are unused when loading the
+  backbone. Phase-2 freezing leaves exactly the last 4 of 12 blocks trainable.
+- Problems found and fixed:
+  - XGBoost + PyTorch in one process crashed or hung (two OpenMP runtimes) → scikit-learn gradient
+    boosting (ADR-030).
+  - All-NaN features broke gradient-boosting binning → such features are dropped and logged.
+  - Focal-loss precision upcast broke the float64 gradient check → only half precision is upcast.
+  - transformers 5 no longer exposes the commit hash → the revision is resolved from the cache.
+- Gate: ruff + mypy clean, **164 tests pass** (37 new; 3 use the real pretrained checkpoints and
+  skip automatically when they are not cached).
+- No model has been trained; there are no performance numbers (M6–M7).
+
 ## Open items / risks
+- M6 should refuse configs that stack imbalance corrections (focal α + oversampling) unless
+  explicitly allowed (ADR-026).
+- TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
+  available if needed.
+- The report must call the 3D-CNN baseline "S3D (I3D family, RGB only)" (ADR-028).
 - Licensing (ADR-023): choose a project LICENSE compatible with AGPL-3.0, and decide AGPL
   release vs Enterprise License vs Apache-2.0 backend before any PAHS deployment.
 - The PAHS export must include **nurse triage category** and **arrival timestamps**; the
@@ -105,5 +138,4 @@ from synthetic data and is a pipeline test only.
 - Pose quality on overhead CCTV is unknown; if YOLOv8n is weak on mock-ED, try `yolov8s/m-pose`
   (config change).
 - `person_crop` vs `letterbox` is an ablation to run on real data (ADR-012).
-- The `ml` extra (transformers, xgboost) is not installed yet; install it at M5 and check it resolves with ultralytics' torch.
 - Defence guide: backfill questions for ADR-001…010 (still open).
