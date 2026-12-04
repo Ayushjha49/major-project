@@ -77,6 +77,12 @@ each cache folder stores its exact settings (weights hash, library versions, thr
 sampler). Re-running with other settings goes to a new folder; mixing them raises an error.
 (ADR-021)
 
+**Q: YOLOv8 is AGPL-3.0. Can the hospital actually use this?**
+For the study, yes: academic use is allowed, and we would publish our code under AGPL-3.0 if
+required. Running it as a service at PAHS is a separate decision: release the whole application
+under AGPL-3.0, buy an Ultralytics Enterprise License, or swap in an Apache-2.0 pose model. The
+pose backend sits behind one interface, so swapping it means retraining, not redesigning. (ADR-023)
+
 **Q: Do you have any accuracy figures for pose on ED footage?**
 No. No ED or mock-ED footage exists yet, so pose accuracy on overhead CCTV is not yet measured.
 The tests show the pipeline runs on real photos and that features behave correctly on synthetic

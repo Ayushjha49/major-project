@@ -13,7 +13,7 @@ from synthetic data and is a pipeline test only.
 | 1 | `triage/data` (manifest schema, labels, splits, video I/O, dataset, synthetic source) | ✅ done | +34 tests (52 total) | `modules/data.md`, `data_contract.md`, ADR-006, 007 |
 | 2 | `triage/evaluation` (metrics, CIs, calibration, clinical, subgroups, errors, compare, plots, report) | ✅ done | +20 tests (72 total) | `modules/evaluation.md`, `evaluation_protocol.md`, ADR-008, 009 |
 | 3 | `triage/preprocess` (temporal sampling, resize, normalise, face blur) | ✅ done | +30 tests (102 total) | `modules/preprocess.md`, ADR-011…015, `defence_guide.md` |
-| 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done — awaiting review | +25 tests (127 total) | `modules/pose.md`, ADR-016…022, `defence_guide.md` |
+| 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done | +25 tests (127 total) | `modules/pose.md`, ADR-016…023, `defence_guide.md` |
 | 5 | `triage/models` + `triage/losses` (pose MLP, classical baselines, TimeSformer, fusion, I3D) | ⏭ next (after review) | — | — |
 | 6 | `triage/training` + `triage/calibration` | pending | — | — |
 | 7 | End-to-end synthetic experiment (`make smoke`) | pending | — | — |
@@ -86,7 +86,13 @@ from synthetic data and is a pipeline test only.
   skipped automatically when the weights are missing).
 - Not measured: pose accuracy or detection rate on ED / mock-ED footage (no footage exists).
 
+### 2026-12-04 — M4 review
+- Head-box sheet (`outputs/head_box_check/20261203-232057/`) reviewed by the team: all faces covered.
+- ADR-023 added: Ultralytics AGPL-3.0, academic use vs hospital deployment.
+
 ## Open items / risks
+- Licensing (ADR-023): choose a project LICENSE compatible with AGPL-3.0, and decide AGPL
+  release vs Enterprise License vs Apache-2.0 backend before any PAHS deployment.
 - The PAHS export must include **nurse triage category** and **arrival timestamps**; the
   nurse comparison and the temporal split depend on them.
 - Proposal text: cite a source for the nurse ≈0.67 figure or drop it; check that the 59 % nurse
