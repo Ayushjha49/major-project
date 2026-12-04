@@ -1,0 +1,12 @@
+# Lab GPU acceptance test on SYNTHETIC data (ADR-057): the proposal's TimeSformer + pose fusion model through
+# all three phases, a few steps each, on CUDA. Run first on a new server or image (docs/sops/gpu_server_runbook.md):
+#   python scripts/train.py gpu_smoke_synthetic
+# PIPELINE TEST — NOT RESEARCH RESULTS.
+defaults:
+  - data: synthetic
+  - model: timesformer_pose
+  - loss: proposal
+  - train: gpu_smoke
+  - preprocess: default
+  - eval: default
+seed: 7

@@ -1,4 +1,5 @@
-.PHONY: install test lint typecheck check smoke clean dashboard-install dashboard-build dashboard-check
+.PHONY: install test lint typecheck check smoke clean dashboard-install dashboard-build dashboard-check \
+	gpu-image gpu-env gpu-smoke
 
 install:
 	uv sync --all-extras --group dev
@@ -34,6 +35,18 @@ dashboard-check:  ## TypeScript strict type check + vitest (one worker, low memo
 
 dashboard-build:  ## → dashboard/dist, served by scripts/serve.py at http://127.0.0.1:8000/ui/
 	cd dashboard && npm run build
+
+# M13 lab GPU server (docs/sops/gpu_server_runbook.md). Run on the server, from the repository root.
+COMPOSE = UID=$$(id -u) GID=$$(id -g) docker compose -f docker/compose.yaml
+
+gpu-image:  ## build the environment image (only after pyproject.toml / uv.lock change)
+	$(COMPOSE) build
+
+gpu-env:  ## environment + weights check in the image, needs a GPU → outputs/env_check/<ts>/env.json
+	$(COMPOSE) run --rm triage python scripts/check_gpu_env.py --require-cuda
+
+gpu-smoke:  ## acceptance test: TimeSformer fusion, 3 phases × 3 steps, synthetic data, on the GPU
+	$(COMPOSE) run --rm triage python scripts/train.py gpu_smoke_synthetic
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage

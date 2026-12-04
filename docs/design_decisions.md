@@ -762,3 +762,140 @@ memory stops a shared workstation from recording one nurse's name on another nur
 reload.
 **Consequences.** After a reconnect there are a few REST calls (bounded pages). Everything above is
 unit-tested on a recorded real session, with no browser or server needed.
+
+## ADR-053 GPU server image: the environment only, code bind-mounted, CUDA from the locked wheels (M13)
+**Context.** Training runs on the lab CUDA server. Runs must be reproducible: same dependencies, and a
+recorded git revision. The data must never leave the server's access-controlled disk. A Docker image
+that copies the repository would:
+- put whatever is in the folder into a layer (possibly `data/`);
+- lose `.git`, so every run would record `nogit`;
+- need a rebuild for every code change.
+
+**Decision.**
+* `docker/Dockerfile` installs only Python 3.11 and `uv sync --locked --all-extras --no-install-project`
+  into `/opt/venv`. The build context is an allow-list (`.dockerignore`: `pyproject.toml`, `uv.lock`,
+  `.python-version`).
+* The server's git checkout is bind-mounted at `/app` (`docker/compose.yaml`), and the container runs as
+  the host user.
+* The image stores the hash of the `uv.lock` it was built from. `check_gpu_env.py` fails if the
+  checkout's lock differs, which means the image is stale.
+* No CUDA base image. The locked torch 2.15.0 Linux wheel depends on NVIDIA's CUDA 13 runtime wheels
+  (`nvidia-*-cu13`). The host needs only a driver that supports CUDA 13, plus the NVIDIA Container
+  Toolkit.
+* The image sets `HF_HUB_OFFLINE=1` and `YOLO_AUTOINSTALL=false`. The weight caches are in the mounted
+  `weights/`.
+
+**Why.**
+- *Revision.* `run.json` records the real commit (and `-dirty`), so every number traces to code.
+- *Data.* No data can enter an image layer, because the context cannot contain it.
+- *Rebuilds.* The image changes only when dependencies change.
+- *One source of truth for versions.* The lock is the single record of package versions. A CUDA base
+  image would add a second CUDA version that the wheels do not use.
+
+**Consequences.** The server's driver must support CUDA 13; if it cannot, torch must be re-locked for
+an older CUDA (ADR + rebuild). **The image was not built in M13.** The Docker daemon was not used on the
+Mac, to keep memory low. The files are checked by static tests only. The first build on the server is
+the real test.
+
+## ADR-054 CVAT import: one strict interpretation, refuse what the documentation leaves open (M13)
+**Context.** Mock-ED clips are annotated in CVAT and exported as "CVAT for video 1.1" XML. The CVAT
+documentation (checked 2026-12-04) defines `<track>`, `<box frame outside occluded keyframe xtl ytl xbr
+ybr>` and per-box `<attribute>`s. It says immutable attributes are cloned on every box.
+
+It does **not** say:
+- whether `frame` counts original video frames when the task has a start frame or a frame step;
+- what `outside` means in prose;
+- whether every frame or only keyframes are exported.
+
+A wrong reading would shift every clip or box without any error.
+
+**Decision.**
+* Refuse exports with a non-zero `start_frame`, a non-empty `frame_filter`, a mode other than
+  `interpolation`, or a version other than 1.1. The adapter refuses a task whose `<size>` or
+  `<original_size>` differs from the video. The SOP requires tasks made from the whole video at step 1.
+* Read `outside=1` as "not visible from this frame until the next visible box". Interpolate boxes
+  linearly between consecutive visible boxes. This gives the same result for keyframe-only and
+  all-frame exports.
+* Patient attributes are declared immutable in CVAT. A change along a track is an error.
+* Parse with `xml.etree`: no new dependency. The files come from our own CVAT.
+
+**Why.** Refusing costs one re-export. A silent offset would corrupt every label-to-frame link, and
+nothing downstream could detect it.
+
+**Consequences.** The reading is tested only on hand-written XML that follows the documentation. It
+must be checked on the first real export (SOP step 5). `<job>` meta (exports from a job) is accepted
+like `<task>`, and the frame-count check still applies.
+
+## ADR-055 Mock-ED clips: the segmenter's window from the annotated entry; split by encounter (M13)
+**Context.** Mock-ED recordings are continuous. Training clips could be cut in two ways:
+- by the live segmenter, then linked to annotations;
+- from the annotated tracks directly.
+
+Actors may play several encounters.
+
+**Decision.**
+* Cut one clip per annotated patient track: `clip_s` (5 s), starting `pre_roll_s` (1 s) before the first
+  visible frame. That is the live segmenter's rule (ADR-042), and a test keeps the two configs equal.
+* Write the annotated boxes as the segmenter's sidecar format.
+* `patient_id` = the scripted `encounter_id`; `label` = the scripted acuity.
+* The split groups by encounter. Actors in several encounters produce a warning, and `actor_id` is kept
+  in the import table.
+* Inputs from outside `data/mock_ed/` are refused.
+
+**Why.**
+- *Clean labels.* Annotated entries give clean labels for the engineering tests. The segmenter's own
+  arrival recall is measured *against* these annotations, so it cannot also produce them.
+- *Same input as live.* The same window and sidecar format give training the same kind of clip the live
+  system scores (ADR-045).
+- *Actor grouping not enforced.* A patient (encounter) must have one label (schema rule), and an actor
+  plays several labels. Grouping by actor would need a second grouping key across `data` and
+  `splits`. For acted engineering data, a warning is proportionate.
+
+**Consequences.** Mock-ED metrics can be optimistic: appearance leakage across splits, and acted
+presentations. They are never results (ADR-004). Pose extraction does not yet use the sidecar
+(`target_box`). If mock-ED is ever used for more than engineering, add actor-disjoint splitting first.
+
+## ADR-056 Batch size and memory settings come from a measurement on the server (M13)
+**Context.** `timesformer_phases.yaml` has `batch_size 4 × grad_accum 4`, chosen in M6 for "a 12 GB GPU"
+without a measurement. Memory differs by phase: phase 1 stores no backbone gradients; phase 3 stores
+gradients and AdamW state for about 121 M parameters (M6 count).
+
+**Decision.** `scripts/probe_gpu_memory.py` runs the real model, loss, AMP and per-phase freezing for a
+few steps at several batch sizes and records peak memory and step time. Choose:
+- the largest batch whose phase-3 peak leaves ≥ 10 % free;
+- `grad_accum`, so that the effective batch stays 16;
+- gradient checkpointing only if needed.
+
+Commit the values with the probe folder recorded in `PROGRESS.md`.
+
+**Why.** A guessed batch size either fails with out-of-memory hours into phase 3, or wastes the card.
+The probe takes minutes and needs no data. Keeping the effective batch fixed keeps the learning rates
+of the schedule meaningful.
+
+**Consequences.** Until the probe has run, the batch settings are placeholders, and the docs say so. The
+probe excludes data loading, hence the headroom.
+
+## ADR-057 Lab GPU training: acceptance test, phase 1 as the M13 gate, no cross-source initialisation (M13)
+**Context.** The proposal fine-tunes in three phases. The M13 gate is "phase 1 on mock-ED clips on the lab
+GPU". A new server can fail in many ways (driver, container, AMP dtype, weights) that have nothing to do
+with data. Mock-ED is tempting as pre-training for PAHS.
+
+**Decision.**
+* **Acceptance test first.** `gpu_smoke_synthetic` runs the real fusion model through all three phases,
+  3 steps each, on CUDA, with synthetic data. It needs no mock-ED clips.
+* **Phase-1 config.** `train/timesformer_phase1.yaml` holds phase 1 only, with values identical to the
+  three-phase config (tested). A phase-1 run is exactly the first part of a full run.
+* **CUDA required.** GPU configs say `device: cuda`, not `auto`, so a missing GPU fails at once.
+* **No cross-source initialisation.** A PAHS model is never initialised from mock-ED or synthetic
+  weights. Every run starts from the public pretrained checkpoints.
+
+**Why.**
+- *Separating faults.* The acceptance test separates "the server works" from "the data works".
+- *No silent CPU training.* A silent fallback to CPU would waste days.
+- *Provenance.* A PAHS model whose weights were shaped by acted footage would have mixed provenance
+  (ADR-004). It would also make the deployment guard (`DeploymentError`, ADR-046) meaningless, because
+  the guard checks the run's data source, not the weights' history.
+
+**Consequences.** Epoch counts in `timesformer_phases.yaml` remain placeholders until mock-ED validation
+curves exist. `pahs_phases` exists as a config, but cannot run before the PAHS adapter is written from
+the real export.

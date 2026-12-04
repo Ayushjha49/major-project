@@ -1,0 +1,20 @@
+# Phase 1 ONLY of the proposal's schedule (configs/train/timesformer_phases.yaml): backbone frozen,
+# heads + pose encoder learn. The M13 gate run on mock-ED clips on the lab GPU (ADR-057). Values are
+# kept identical to phase 1 there (a test checks it), so a phase-1 run is the first part of a full run.
+# batch_size / grad_accum: placeholders until scripts/probe_gpu_memory.py has been run on the card.
+phases:
+  - {name: phase1_frozen, epochs: 10, lr: 1.0e-3, head_lr: 1.0e-3, video_blocks: 0}
+batch_size: 4
+grad_accum: 4
+weight_decay: 0.05
+scheduler: cosine
+warmup_frac: 0.1
+grad_clip: 1.0
+amp: true
+device: cuda                  # fail loudly instead of silently training on the CPU
+num_workers: 4
+oversample: null
+allow_stacked_imbalance: false
+early_stopping: {monitor: macro_auc, patience: 4, min_delta: 0.001}
+deterministic: false
+max_steps_per_epoch: null

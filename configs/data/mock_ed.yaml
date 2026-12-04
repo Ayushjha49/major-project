@@ -1,9 +1,18 @@
-# Campus-recorded mock ED clips (students simulating presentations). NOT research data.
+# Campus-recorded mock ED clips (students acting arrivals). NOT research data (ADR-004): scripted
+# acuity on acted footage, for pipeline, GPU and latency tests only. Protocol: docs/sops/mock_ed_annotation.md
+#   uv run python scripts/annotate_cvat_import.py          # check the CVAT exports (writes nothing to processed/)
+#   uv run python scripts/build_manifest.py --data mock_ed # cut clips + manifest + split
 source: mock_ed
 root: data/mock_ed/processed
-build:
-  annotations_csv: data/mock_ed/raw/annotations.csv   # exported from CVAT (scripts/annotate_cvat_import.py)
+build:                                    # kwargs for triage.data.sources.mock_ed.build_manifest
+  recordings_csv: data/mock_ed/raw/recordings.csv   # recording, annotations, camera, start_time
+  recordings_dir: data/mock_ed/raw/recordings
+  cvat_dir: data/mock_ed/raw/cvat                  # one "CVAT for video 1.1" XML per recording
+  clip_s: 5.0                             # same window as the live segmenter (configs/segmentation/default.yaml)
+  pre_roll_s: 1.0
+  min_clip_s: 2.0
 split:
-  strategy: stratified_group
+  strategy: stratified_group              # by encounter; actors may span splits (ADR-055)
   fracs: [0.70, 0.15, 0.15]
-label_map: null
+label_map: null                           # labels are the scripted acuity
+seed: 0

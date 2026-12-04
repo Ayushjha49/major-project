@@ -50,13 +50,13 @@
 | Module | Input | Output | Depends on |
 |---|---|---|---|
 | `core` | — | types, registry, config, paths, seeding | numpy, omegaconf |
-| `data` | source-specific files | manifest DataFrame → `Sample` | core |
+| `data` | source-specific files (mock-ED: recordings + CVAT XML, M13) | manifest DataFrame → `Sample`; mock-ED clips + box sidecars; `build_source` writes split manifests | core; OpenCV for video I/O |
 | `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
 | `preprocess` | raw frames (T×H×W×3 uint8), fps, optional person box / pose | float32 numpy T×C×H×W; frame indices (samplers); de-identified frames | core |
 | `pose` | raw frames (via `data.video_io`), sampler, optional target box | `PoseSequence` (T×17×3 frame-normalised + subject boxes); clip features; `pose_cache/<tag>/*.npz` | core, data (video I/O), ultralytics |
 | `models` | `ModelBatch` (collated `Sample`s) | `ModelOutput` (logits B×3, aux logits, embedding); `VideoInputSpec`. Classical baselines: feature DataFrame → probs (n×3), no torch | core, torch, transformers, torchvision; scikit-learn (classical) |
 | `losses` | `ModelOutput`, targets | `LossOutput` (total + logged parts) | core, torch |
-| `training` | config, manifest (train + val only), model, loss | run folder: checkpoints, history, validation logits, `run.json`; never loads test | core, data, preprocess, pose, models, losses, evaluation (metrics), calibration |
+| `training` | config, manifest (train + val only), model, loss | run folder: checkpoints, history, validation logits, `run.json`; never loads test. `gpu.py` (M13): environment / weight check, per-phase memory probe | core, data, preprocess, pose, models, losses, evaluation (metrics), calibration |
 | `calibration` | validation logits, labels, split labels (must all be `val`) | `CalibrationResult`: temperature T, RED threshold τ (+ stability info), `calibration.json` | core, evaluation (no torch) |
 | `xai` | model, `ModelBatch` (+ temperature) | `Explanation` per clip: video maps (Grad-CAM, gradient-weighted rollout, rollout), pose attribution (IG, occlusion), modality occlusion; permutation importance for classical; sanity check; sheets | models, core; evaluation (figure style), preprocess (frame obscuring) |
 | `experiments` | finished run folders; smoke config | test-split reports (once per run, ledger), model comparison, `SUMMARY.md`; explanations of a run (`explain_run`); `make smoke` runs data → training → calibration → evaluation → explanations in one command | core, data, training, calibration, evaluation, models, pose, xai |
@@ -83,5 +83,15 @@ Rule: a module may depend only on modules above it in this table, and only throu
 `triage/core/types.py`. Components are chosen from config through `Registry` objects, so they can
 be replaced without editing their callers.
 
-## 4. Class-index convention
+## 4. Where it runs (M13)
+| Machine | Role | How |
+|---|---|---|
+| Mac M2 | development, tests, smoke runs, dashboard | `uv` + `.venv` (`make check`, `make smoke`) |
+| Lab CUDA server | pose extraction, training phases 1-3, latency on the deployment-class GPU | Docker image with the locked environment only; the git checkout, data, weights and outputs are bind-mounted (ADR-053). Procedure: `docs/sops/gpu_server_runbook.md` |
+
+Mock-ED data enters through CVAT: recordings + "CVAT for video 1.1" XML → `data.sources.mock_ed` → clips
+cut with the segmenter's window + box sidecars → manifest (ADR-054, ADR-055;
+`docs/sops/mock_ed_annotation.md`).
+
+## 5. Class-index convention
 `0 = GREEN, 1 = YELLOW, 2 = RED` (ascending severity; see ADR-001).

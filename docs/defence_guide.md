@@ -561,3 +561,78 @@ views are deferred and recorded. (ADR-050)
 The dashboard starts with it on. It removes it only when the server reports research data, which the
 server allows only for a PAHS model on a PAHS stream (ADR-004, ADR-046). It is a fixed banner plus a
 faint overlay across the screen, so a cropped screenshot still carries it.
+
+## M13 — GPU server, Docker, phase configs, CVAT import
+
+**Q: Why Docker, and why doesn't your image contain your code?**
+The image fixes the environment: Python 3.11 and exactly the package versions in `uv.lock`. The code is
+the server's git checkout, mounted into the container. As a result:
+* every run records the real commit in `run.json`, and the image needs no rebuild for each code change;
+* the build context is an allow-list of three files (`pyproject.toml`, `uv.lock`,
+  `.python-version`), so patient data cannot end up in an image layer by accident.
+
+The image stores the hash of the lock it was built from. The environment check fails if the checkout's
+lock has changed, which means the image is stale. (ADR-053)
+
+**Q: Which CUDA version do you use, and why no CUDA base image?**
+The locked torch 2.15.0 wheel for Linux depends on NVIDIA's CUDA 13 runtime packages, so the CUDA
+libraries come with the Python environment. The host only provides the driver, which must support
+CUDA 13. A CUDA base image would add a second CUDA installation that torch does not use. (ADR-053)
+
+**Q: Did you test the Docker image?**
+Not yet: the image has not been built. On the Mac, static tests check the build context, the copy
+steps, the GPU reservation, and that the CUDA claim in the Dockerfile matches the lock. The first build
+and the acceptance test (`make gpu-env`, `make gpu-smoke`) happen on the lab server, and the runbook
+says so.
+
+**Q: How did you choose batch size for TimeSformer on a 12 GB card?**
+We have not chosen it yet. The current values are placeholders from M6. `probe_gpu_memory.py` runs the
+real model, loss and freezing of each phase for a few steps at several batch sizes, and records peak
+memory. We will choose:
+* the largest batch that fits phase 3 (whole backbone) with 10 % headroom;
+* gradient accumulation to keep the effective batch at 16, so the learning rates still mean the same
+  thing.
+
+(ADR-056)
+
+**Q: Why train phase 1 on its own?**
+It is the M13 gate: it shows the GPU pipeline works on real footage. Its config is identical to
+phase 1 of the full schedule (a test checks this), so it is the first part of a full run, not a
+different experiment. Before it, an acceptance test on synthetic data runs all three phases for a few
+steps. That way "the server works" and "the data works" are tested separately. (ADR-057)
+
+**Q: Will you pre-train on mock-ED and fine-tune on PAHS?**
+No. A PAHS model always starts from the public pretrained checkpoints. Weights shaped by acted footage
+would give the research model mixed provenance. The deployment guard checks the run's data source and
+could not see that history. (ADR-057, ADR-004)
+
+**Q: How do annotations get from CVAT into training clips?**
+1. One CVAT task per recording. Each simulated patient is one box track with fixed attributes:
+   encounter, actor, acuity, activity.
+2. We export "CVAT for video 1.1" XML and check it against the video: frame count, size, required
+   attributes, one acuity per encounter.
+3. For each track we cut a 5 s clip starting 1 s before the patient first appears. That is the same
+   window the live segmenter uses, so training clips look like live clips.
+4. The annotated boxes go into the same sidecar format the segmenter writes.
+
+(ADR-054, ADR-055)
+
+**Q: Why does the importer refuse some CVAT exports?**
+CVAT's documentation does not say how frame numbers are counted when a task starts later in the video
+or skips frames. A wrong guess would shift every clip, and nothing downstream could notice. So the
+importer accepts only whole-video tasks at step 1, and checks the frame count against the file. Refusing
+costs one re-export. (ADR-054)
+
+**Q: Can the same actor appear in training and test?**
+Yes, in mock-ED. The split groups by encounter, and one actor can play several encounters. The
+importer warns about it. This is acceptable for engineering tests on acted data, and it is one more
+reason mock-ED numbers are never results. Real PAHS patients are grouped by encounter, which is the
+right unit there. (ADR-055)
+
+**Q: Is mock-ED data used for any result?**
+No. Its labels are scripted, and it carries the pipeline-test watermark like synthetic data (ADR-004).
+It tests the parts that synthetic data cannot:
+* segmentation and pose on a real camera;
+* face boxes;
+* GPU training and latency;
+* alert burden.
