@@ -238,3 +238,52 @@ threshold chosen on its own validation predictions, as it would be deployed. AUC
 with DeLong's test and a paired patient bootstrap. Literature numbers appear only as context
 rows. (ADR-036, ADR-010)
 
+## M8 — Explainability
+**Q: The proposal promises GradCAM. What do you actually show, and why?**
+Three maps. The first is Grad-CAM on the transformer's patch tokens, as proposed. We tested it on
+a toy task where we know the answer: a bright square decides the class. Grad-CAM found the square
+on average 74 % of the time, and in one training seed only 1.5 %. Gradient-weighted attention
+rollout (Chefer et al. 2021) found it every time, so it is the primary map. Plain attention
+rollout is also shown, labelled class-agnostic. The numbers are in
+`outputs/xai_checks/20261204-115654/`. (ADR-037)
+
+**Q: Why does Grad-CAM fail on a transformer?**
+Grad-CAM gives each feature channel one weight for the whole clip, then keeps only positive
+evidence. In a transformer the evidence token can end up with a negative weighted sum, and the
+ReLU deletes it: in failed cases the evidence was often ranked last. It also has to be applied at
+the input of the last block, because the last block's patch outputs never reach the classifier
+(their gradient is exactly zero; we test this).
+
+**Q: How do you know your explanations explain the model and not just the image?**
+The Adebayo sanity check: we randomise the network's weights from the top down and recompute the
+maps. Class-specific maps must change, and they do (rank correlation falls below 0.5 in the test).
+Rollout does not change when only the classifier head is randomised, as expected, because it never
+reads the head. It does change once the attention blocks are randomised. The check runs in every
+`make smoke` and every explanation run.
+
+**Q: How is TimeSformer's divided attention handled in rollout?**
+Each block has two attention steps. In the temporal step, each patch position attends over time.
+In the spatial step, each frame's patches and a copy of CLS attend, and the CLS copies are
+averaged. Both are modelled. Only CLS's row of the product is needed, so it is propagated as a
+vector. A test checks it against the full matrix product.
+
+**Q: How do you explain the pose stream?**
+Integrated gradients per keypoint, summed per joint and per frame. The baseline is a body with no
+posture and no movement. Attributions add up to the change in the model's score, which we check
+for every clip. We also remove one joint at a time (like a detector miss) and remove whole input
+streams to see how much the fused model relies on video versus pose. For the logistic regression
+and gradient-boosting baselines we use permutation importance on validation. (ADR-038)
+
+**Q: Can explanations of test clips leak into model choices?**
+Not before the final evaluation: explaining test clips is refused until the run's test evaluation
+is recorded. Afterwards they serve the error analysis only.
+
+**Q: Do the sheets show patients' faces?**
+Only synthetic frames are shown. For any real footage the frames are obscured unless someone
+explicitly overrides it, and that choice is recorded. (ADR-038)
+
+**Q: Do heatmaps tell a nurse why a patient is RED?**
+No. They show what the model used, including its shortcuts and mistakes, which is why we use them
+for error analysis. On the dashboard they are an aid to judge whether to trust an alert, never a
+clinical reason. How the maps behave on the real model and patients is not yet measured.
+

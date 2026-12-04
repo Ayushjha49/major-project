@@ -84,6 +84,10 @@ class TimesformerBackbone(nn.Module):
         if n != cfg.num_frames:
             log.warning("TimeSformer pretrained on %d frames, using %d: time embeddings are interpolated",
                         cfg.num_frames, n)  # fmt: skip
+            # Every layer splits its tokens into (patch, frame) with config.num_frames (the layers
+            # share this config object). Left at the pretrained value, a different frame count runs
+            # without error but attends over the wrong tokens (found in M8, ADR-037).
+            cfg.num_frames = n
         if gradient_checkpointing:
             self.model.gradient_checkpointing_enable()
         self.out_dim = int(cfg.hidden_size)

@@ -16,9 +16,9 @@ from synthetic data and is a pipeline test only.
 | 4 | `triage/pose` (YOLOv8n-pose backend, subject selection, features, cache) | ✅ done | +25 tests (127 total) | `modules/pose.md`, ADR-016…023, `defence_guide.md` |
 | 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
 | 6 | `triage/training` + `triage/calibration` (phased training, checkpoints/resume, imbalance guard, temperature scaling, RED threshold τ) | ✅ done | +19 tests (183 total) | `modules/training.md`, `modules/calibration.md`, ADR-031…034, `defence_guide.md` |
-| 7 | `triage/experiments`: end-to-end synthetic run (`make smoke`), one-time test evaluation (ledger), model comparison | ✅ done — awaiting review | +6 tests (189 total) | `modules/experiments.md`, ADR-035, 036, `defence_guide.md` |
-| 8 | `triage/xai` (GradCAM-ViT, attention rollout, pose attribution) | ⏭ next (after review) | — | — |
-| 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | pending | — | — |
+| 7 | `triage/experiments`: end-to-end synthetic run (`make smoke`), one-time test evaluation (ledger), model comparison | ✅ done | +6 tests (189 total) | `modules/experiments.md`, ADR-035, 036, `defence_guide.md` |
+| 8 | `triage/xai` (Grad-CAM, attention rollout, gradient-weighted rollout, pose IG / occlusion, permutation importance, sanity checks) + `explain_run` | ✅ done — awaiting review | +21 tests (210 total) | `modules/xai.md`, ADR-037, 038, `defence_guide.md` |
+| 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | ⏭ next (after review) | — | — |
 | 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | pending | — | — |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | pending | — | — |
 | 12 | `dashboard/` (React + TypeScript) | pending | — | — |
@@ -171,6 +171,39 @@ from synthetic data and is a pipeline test only.
 - Gate: ruff + mypy clean, **189 tests pass** (6 new, 4 of them in the slow integration test).
 - Not measured: any performance on patient data.
 
+### 2026-12-04 — M8 explainability
+- No new packages.
+- Built:
+  - `Explanation` contract in `core.types`.
+  - `triage/xai`: Grad-CAM (TimeSformer tokens at the last block's input; 3D-CNN feature maps),
+    attention rollout through divided space-time attention, gradient-weighted rollout (Chefer et
+    al. 2021, the primary map), pose integrated gradients, joint and modality occlusion,
+    permutation importance for the classical baselines, the Adebayo randomisation check,
+    watermarked sheets.
+  - `triage/experiments/explain.py` + `scripts/explain.py`; the `make smoke` explanation step;
+    `scripts/check_xai_localisation.py`; `configs/xai/default.yaml`.
+- **M5 bug found and fixed (ADR-037):** a TimeSformer used with a frame count different from its
+  checkpoint ran without error but split tokens with the old count (wrong attention). Fixed by
+  setting the shared config's `num_frames`; a regression test compares against a native model.
+  The smoke metrics are unchanged (`fusion_tiny` uses its native count).
+- **Method check, measured** (`outputs/xai_checks/20261204-115654/pointing.json`, toy task with
+  planted evidence, 5 seeds, chance 1/16): pointing accuracy
+  - Grad-CAM 0.741 (min 0.015);
+  - gradient-weighted rollout 1.000;
+  - rollout 1.000;
+  - with a distractor: 0.596 / 0.991 / 1.000.
+
+  So the primary map is gradient-weighted rollout. These figures check the methods, not the model.
+- Other decisions (ADR-038): the IG baseline is joints at the body centre (the all-zero baseline
+  breaks completeness); test clips may be explained only after the final evaluation; frames
+  of non-synthetic data are obscured on sheets.
+- `make smoke` (`outputs/smoke/20261204-115843/`): 130 s total, explanations 4.2 s; metrics
+  identical to M7. The random-init `fusion_tiny` rollout maps are flagged nearly flat, as expected.
+- Gate: ruff + mypy clean, **210 tests pass** (21 new: 18 xai, 1 TimeSformer frame-count
+  regression, 2 integration).
+- Not measured: explanation behaviour on the pretrained TimeSformer and on real footage; face
+  blur placed exactly in the letterboxed frames (M10).
+
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
@@ -190,3 +223,5 @@ from synthetic data and is a pipeline test only.
   (config change).
 - `person_crop` vs `letterbox` is an ablation to run on real data (ADR-012).
 - Defence guide: backfill questions for ADR-001…010 (still open).
+- XAI sheets obscure whole frames for non-synthetic data until M10 provides frame indices and
+  letterbox geometry for exact face blur (ADR-038).

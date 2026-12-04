@@ -11,6 +11,7 @@ from omegaconf import OmegaConf
 from triage.calibration import CalibrationResult, apply_temperature
 from triage.evaluation.report import WATERMARK, ProvenanceError
 from triage.experiments import TestReuseError, evaluate_runs
+from triage.experiments.explain import TestNotEvaluatedError, explain_run
 from triage.experiments.smoke import load_smoke_config, run_smoke
 
 pytestmark = pytest.mark.slow
@@ -85,6 +86,34 @@ def test_test_split_is_evaluated_once(smoke, tmp_path):
     assert [e["forced"] for e in ledger] == [False, True]
     shown = pd.read_csv(tmp_path / "forced" / "pose_logreg" / "tables" / "test_access_ledger.csv")
     assert shown["forced"].tolist() == [False, True]  # the repeated look is visible in the report
+
+
+def test_explanations_written_and_watermarked(smoke):
+    xai = smoke.out_dir / "xai"
+    for name in ("fusion_tiny", "pose_mlp", "pose_logreg"):
+        summary = json.loads((xai / name / "xai.json").read_text())
+        assert summary["provenance"]["watermark"] == WATERMARK and summary["split"] == "val"
+    fusion = json.loads((xai / "fusion_tiny" / "xai.json").read_text())
+    assert fusion["show_frames"] is True and not fusion["skipped_methods"]  # synthetic frames may be shown
+    sheets = sorted((xai / "fusion_tiny").glob("clip_*.png"))
+    assert len(sheets) == len(fusion["selected"]) > 0 and (xai / "fusion_tiny" / "sanity.csv").is_file()
+    records = json.loads((xai / "fusion_tiny" / "explanations.json").read_text())
+    assert {"gradcam", "grad_rollout", "rollout"} <= set(records[0]["frame_importance"])
+    assert set(json.loads((xai / "pose_mlp" / "xai.json").read_text())["skipped_methods"]) >= {"gradcam"}
+    assert "Explanations" in (smoke.out_dir / "reports" / "SUMMARY.md").read_text()
+
+
+def test_test_clips_explained_only_after_final_evaluation(smoke, tmp_path):
+    import shutil
+
+    fresh = tmp_path / "run"
+    shutil.copytree(smoke.runs["pose_mlp"], fresh)
+    (fresh / "test_access.json").unlink()
+    with pytest.raises(TestNotEvaluatedError, match="not been evaluated"):
+        explain_run(fresh, split="test", out_dir=tmp_path / "x")
+    assert not (tmp_path / "x").exists()
+    res = explain_run(smoke.runs["pose_mlp"], split="test", out_dir=tmp_path / "ok")  # evaluated: allowed
+    assert res.summary["split"] == "test" and (tmp_path / "ok" / "explanations.json").is_file()
 
 
 def test_smoke_refuses_non_synthetic_data(tmp_path):

@@ -1,0 +1,24 @@
+# Explainability (M8, docs/modules/xai.md). Used by scripts/explain.py and make smoke.
+target: RED                 # class to explain: GREEN | YELLOW | RED | predicted
+primary_video_method: grad_rollout   # the map a dashboard shows first (ADR-037: Grad-CAM on tokens is unstable)
+methods:                    # registry XAI_METHODS; `name: false` switches a method off
+  gradcam: {layer: -1}      # TimeSformer: tokens at the INPUT of this block (ADR-037)
+  rollout: {head_fusion: mean}       # class-agnostic
+  grad_rollout: {}                   # class-specific (Chefer et al. 2021)
+  pose_ig: {steps: 32}      # completeness gap is checked and reported
+  joint_occlusion: {}
+  modality_occlusion: {}
+select:                     # which clips to explain (from this run's own predictions)
+  mode: auto                # auto | missed_red | false_alert | top_red | random
+  n_clips: 6
+  seed: 0
+sanity:                     # Adebayo model-randomisation test on the first clips
+  enabled: true
+  n_clips: 2
+  max_blocks: 4
+permutation:                # classical baselines
+  metric: red_auc           # red_auc | macro_auc
+  n_repeats: 10
+  seed: 0
+show_frames: null           # null: show synthetic frames only, obscure all others (ADR-038)
+batch_size: 4

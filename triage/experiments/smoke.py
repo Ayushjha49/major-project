@@ -52,7 +52,9 @@ def _fmt_ci(d: dict[str, float]) -> str:
     return f"{d['point']:.3f} [{d['lo']:.3f}, {d['hi']:.3f}]"
 
 
-def write_summary(out_dir: Path, result: dict[str, Any], seconds: dict[str, float]) -> Path:
+def write_summary(
+    out_dir: Path, result: dict[str, Any], seconds: dict[str, float], explained: dict[str, Any] | None = None
+) -> Path:
     wm = result["provenance"]
     lines = [f"# Smoke run — {wm or 'research data'}", ""]
     if wm:
@@ -102,6 +104,24 @@ def write_summary(out_dir: Path, result: dict[str, Any], seconds: dict[str, floa
         "",
         "Model comparison (same test clips, DeLong / paired bootstrap): `model_comparison.csv`.",
     ]
+    if explained:
+        lines += ["", f"Explanations ({next(iter(explained.values()))['split']} clips, `../xai/<model>/`):"]
+        for name, s in explained.items():
+            what = (
+                f"permutation importance ({s['classical']['metric']})"
+                if "classical" in s
+                else f"{len(s.get('selected', []))} clip sheets"
+            )
+            sanity = s.get("sanity")
+            if sanity:
+                last = {r["method"]: r["spearman"] for r in sanity if r["stage"] == sanity[-1]["stage"]}
+                what += (
+                    "; sanity check, Spearman ρ after randomising up to "
+                    + sanity[-1]["stage"]
+                    + ": "
+                    + ", ".join(f"{k} {v:.2f}" for k, v in last.items())
+                )
+            lines.append(f"- {name}: {what}")
     path = out_dir / "SUMMARY.md"
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -141,10 +161,29 @@ def run_smoke(cfg: DictConfig, out_dir: Path | None = None) -> SmokeResult:
         eval_cfg = OmegaConf.merge(eval_cfg, cfg.eval_overrides)
     summary = evaluate_runs(runs, out_dir / "reports", eval_cfg=eval_cfg, reference=str(cfg.reference))
     seconds["evaluate"] = time.perf_counter() - t
-    write_summary(out_dir / "reports", summary, seconds)
+
+    explained: dict[str, Any] = {}
+    xc = cfg.get("explain")
+    if xc:
+        from triage.experiments.explain import explain_run
+
+        t = time.perf_counter()
+        over = OmegaConf.from_dotlist([str(o) for o in xc.get("overrides", [])])
+        for name in xc.models:
+            res_x = explain_run(
+                runs[str(name)], split=str(xc.split), cfg=over, out_dir=out_dir / "xai" / str(name)
+            )
+            explained[str(name)] = res_x.summary
+        seconds["explain"] = time.perf_counter() - t
+    write_summary(out_dir / "reports", summary, seconds, explained)
     (out_dir / "smoke.json").write_text(
         json.dumps(
-            {"runs": {k: str(v) for k, v in runs.items()}, "seconds": seconds, "summary": summary},
+            {
+                "runs": {k: str(v) for k, v in runs.items()},
+                "seconds": seconds,
+                "summary": summary,
+                "explained": {k: str(out_dir / "xai" / k) for k in explained},
+            },
             indent=2,
             default=str,
         )

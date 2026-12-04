@@ -7,6 +7,7 @@ finished runs, and **`make smoke`**, the whole pipeline in one command on synthe
 |---|---|
 | `final_eval.py` | `load_run`, `predict_split`, `evaluate_runs` (reports + comparison), the test-access ledger (`TestReuseError`) |
 | `smoke.py` | `load_smoke_config`, `run_smoke`, `write_summary` |
+| `explain.py` | `explain_run`, `select_clips`, `TestNotEvaluatedError` (M8, `docs/modules/xai.md`) |
 
 CLI: `make smoke` (`scripts/smoke.py`), `scripts/evaluate.py name=run_dir … --out DIR [--research] [--force]`.
 
@@ -37,6 +38,11 @@ identical metrics, so the run is reproducible. Everything is watermarked. The sy
 and test sets have 3 RED clips each, so every τ is flagged unstable and the sufficiency gate says
 "insufficient RED cases". This is the expected, honest output on this data. **No number from a
 smoke run is a result.**
+
+Since M8 the smoke run ends with an explanation step (`explain:` in `configs/smoke/default.yaml`):
+4 validation clips each for `fusion_tiny` and `pose_mlp`, plus permutation importance for
+`pose_logreg`, in `outputs/smoke/<ts>/xai/<model>/`. Measured in `outputs/smoke/20261204-115843/`:
+130 s in total, of which the explanations take 4.2 s. The metrics are identical to the M7 run.
 
 ## Limitations
 * Synthetic RED counts are tiny (3 per split): the smoke run checks plumbing, not statistics.
