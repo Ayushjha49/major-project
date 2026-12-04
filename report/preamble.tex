@@ -1,0 +1,83 @@
+% Preamble: packages, page style and the result macros (ADR-058).
+% TODO(team): check margins, fonts, spacing and title-page layout against the department's official
+% BE report guidelines; the values below are reasonable defaults, not the confirmed IOE template.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,left=1.25in,right=1in,top=1in,bottom=1in]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% ------------------------------------------------------------------ provenance
+% generated/results.tex sets \pipelinetesttrue for synthetic / mock-ED exports and \pipelinetestfalse
+% for a PAHS (research) export. With no export at all, \ifresultsexported stays false.
+\newif\ifpipelinetest
+\newif\ifresultsexported
+\newcommand{\watermarktext}{PIPELINE TEST --- NOT RESEARCH RESULTS}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\ifpipelinetest\textcolor{red}{\small\textbf{\watermarktext}}\fi}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[C]{\ifpipelinetest\textcolor{red}{\small\textbf{\watermarktext}}\fi}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+
+% ------------------------------------------------------------------ result macros
+% \setresult{<model>/<key>}{value} is written only by scripts/export_report.py.
+% \result{<model>/<key>} prints the value, or [not yet measured] when no export holds it.
+% Model "ref" is the reference model of the evaluation; "export/..." and "latency/..." describe the export.
+\newcommand{\setresult}[2]{\expandafter\def\csname tr:#1\endcsname{#2}}
+% Robust, because \result is used in captions (moving arguments written to the list of tables).
+\DeclareRobustCommand{\notmeasured}{\textcolor{red}{\textbf{[not yet measured]}}}
+\DeclareRobustCommand{\result}[1]{\ifcsname tr:#1\endcsname\csname tr:#1\endcsname\else\notmeasured\fi}
+
+\newcommand{\placeholderbox}[1]{%
+  \fbox{\parbox{0.85\linewidth}{\centering\vspace{2em}\textcolor{red}{\textbf{[not yet measured]}}\\[0.5em]
+  \small #1\vspace{2em}}}}
+
+% \resultfigure{<model>/<figure>}{caption}{label}: a figure written by the evaluation, or a placeholder.
+\newcommand{\resultfigure}[3]{%
+  \begin{figure}[htbp]\centering
+  \IfFileExists{generated/figures/#1.png}%
+    {\includegraphics[width=0.8\linewidth]{generated/figures/#1.png}}%
+    {\placeholderbox{Figure \texttt{\detokenize{#1}} is written by \texttt{scripts/export\_report.py}
+     from the one-time test evaluation. It does not exist yet.}}
+  \caption{#2}\label{#3}
+  \end{figure}}
+
+% \resulttable{<name>}{caption}{label}: a table written by the exporter, or a placeholder.
+\newcommand{\resulttable}[3]{%
+  \begin{table}[htbp]\centering\small
+  \caption{#2}\label{#3}
+  \IfFileExists{generated/tables/#1.tex}%
+    {\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{\input{generated/tables/#1.tex}}}%
+    {\placeholderbox{Table \texttt{\detokenize{#1}} is written by \texttt{scripts/export\_report.py}.
+     It does not exist yet.}}
+  \end{table}}
+
+% Content only the team can write (names, supervisors, acknowledgements, the proposal's literature).
+\newcommand{\teamtodo}[1]{\textcolor{blue}{\textbf{[TEAM:} #1\textbf{]}}}
+
+% Pre-specified targets (proposal; configs/eval/default.yaml). These are targets, not results; a test
+% checks they equal the evaluation config.
+\newcommand{\TargetMacroAUC}{0.80}
+\newcommand{\TargetRedSensitivity}{0.85}
+\newcommand{\TargetECE}{0.05}
+\newcommand{\RedPatientGate}{300}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}

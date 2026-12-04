@@ -1,0 +1,99 @@
+% RESULTS CHAPTER. Rule (ADR-058, CLAUDE.md): no number in this file is typed by hand. Every value
+% is a \result{...} macro, a \resulttable or a \resultfigure written by scripts/export_report.py.
+% tests/unit/test_report.py fails if a decimal number appears here.
+\chapter{Results}\label{ch:results}
+
+\ifresultsexported
+  \ifpipelinetest
+    \begin{center}\fbox{\parbox{0.9\linewidth}{\centering
+    \textcolor{red}{\textbf{\watermarktext}}\\[0.3em]
+    The values in this chapter come from \result{export/sources} data (exported
+    \result{export/created}, code revision \result{export/git}). They test the pipeline and say
+    nothing about patients.}}\end{center}
+  \else
+    \noindent Test-split results on PAHS data, exported \result{export/created} from code revision
+    \result{export/git}. The test split of each run was evaluated once (ADR-035).
+  \fi
+\else
+  \begin{center}\fbox{\parbox{0.9\linewidth}{\centering
+  \textbf{No results yet.} The PAHS footage is not yet available (ethics approval pending).
+  Every value marked \notmeasured{} is filled by \code{scripts/export_report.py} from the
+  one-time test evaluation; nothing in this chapter is typed by hand.}}\end{center}
+\fi
+
+\section{Data and sufficiency tier}\label{sec:res-data}
+The test split holds \result{ref/n_clips} clips from \result{ref/n_patients} patients
+(GREEN \result{ref/n_green}, YELLOW \result{ref/n_yellow}, RED \result{ref/n_red} clips).
+RED patients: \result{ref/test_red_patients} in the test split and \result{ref/dataset_red_patients}
+in the whole dataset, against a gate of \RedPatientGate. Tier: \result{ref/tier}.
+\teamtodo{recruitment period, arrivals screened, excluded and why (flow diagram), from the study log.}
+
+\section{Discrimination}
+\resulttable{model_comparison}{Test-split comparison of all models, each at its own validation
+$\tau$. Intervals are patient-level bootstrap 95\% CIs.}{tab:comparison}
+
+For the reference model (\result{ref/model_name}): macro AUC \result{ref/macro_auc}, micro AUC
+\result{ref/micro_auc}; one-vs-rest AUC GREEN \result{ref/auc_green}, YELLOW
+\result{ref/auc_yellow}, RED \result{ref/auc_red}; RED-vs-rest AUC with DeLong CI
+\result{ref/red_auc_delong}; RED PR AUC \result{ref/pr_auc_red}.
+
+\resultfigure{ref/roc}{One-vs-rest ROC curves of the reference model on the test split.}{fig:roc}
+\resultfigure{ref/pr}{Precision--recall curves of the reference model on the test split.}{fig:pr}
+
+\section{Operating point}
+Decision rule: \result{ref/decision_rule}. RED sensitivity \result{ref/red_sensitivity}
+(Wilson: \result{ref/red_sensitivity_wilson}), specificity \result{ref/red_specificity},
+PPV \result{ref/red_ppv}, NPV \result{ref/red_npv}. RED sensitivity at the evaluation's fixed
+specificity (\code{fixed_specificity} in \code{configs/eval/default.yaml}): \result{ref/sens_at_spec80}. Accuracy \result{ref/accuracy}, balanced accuracy
+\result{ref/balanced_accuracy}, macro F1 \result{ref/macro_f1}, MCC \result{ref/mcc}.
+
+\resulttable{ref_per_class}{Per-class metrics of the reference model at $\tau$.}{tab:per-class}
+\resulttable{ref_confusion}{Confusion matrix of the reference model at $\tau$ (rows: true class).}{tab:confusion}
+\resultfigure{ref/confusion}{Confusion matrix of the reference model at $\tau$.}{fig:confusion}
+\resultfigure{ref/red_scores}{Calibrated RED probabilities by true class, with $\tau$.}{fig:red-scores}
+
+\section{Under- and over-triage}
+\resulttable{ref_triage_errors}{Triage errors of the reference model at $\tau$.}{tab:triage-errors}
+
+\section{Calibration}
+ECE before temperature scaling \result{ref/ece_uncalibrated}, after \result{ref/ece};
+Brier score before \result{ref/brier_uncalibrated}, after \result{ref/brier}.
+\resultfigure{ref/reliability}{Reliability diagram before and after temperature scaling.}{fig:reliability}
+
+\section{Pre-specified targets}
+\resulttable{ref_targets}{Pre-specified targets: macro AUC above \TargetMacroAUC, RED sensitivity
+at least \TargetRedSensitivity, ECE below \TargetECE. ``Met'' requires the whole CI on the right
+side of the target.}{tab:targets}
+
+\section{Clinical utility and alert burden}
+Alerts: \result{ref/alerts_per_hour} per hour, \result{ref/alerts_per_day} per day (alert rate
+\result{ref/alert_rate} of clips).
+\resultfigure{ref/decision_curve}{Decision curve: net benefit of the reference model against
+alerting every patient and no patient.}{fig:dca}
+
+\section{Comparison with nurse triage}\label{sec:nurse}
+On the \result{ref/nurse_n} test clips with a recorded nurse category: nurse accuracy against the
+outcome label \result{ref/nurse_accuracy}; RED-vs-rest AUC of the nurse category
+\result{ref/nurse_red_auc}; DeLong $p$ (model vs nurse) \result{ref/nurse_delong_p}; macro AUC
+difference, model minus nurse, \result{ref/nurse_macro_auc_diff}.
+The nurse saw the patient in person, with history and vital signs; the model saw five seconds of
+video. The comparison shows what video alone adds, not which is the better triager.
+
+\section{Subgroups}
+\resulttable{ref_subgroups}{Subgroup results of the reference model. Groups with fewer than 30
+patients or no RED patient are flagged.}{tab:subgroups}
+
+\section{Error analysis}
+\resulttable{ref_errors_by_activity}{Error and under-triage rates by activity tag.}{tab:errors-activity}
+\teamtodo{qualitative review of missed RED cases and false alerts, written with the clinical
+supervisors from the error lists; any frames shown must be face-blurred (ADR-014, ADR-038).}
+
+\section{Latency}\label{sec:res-latency}
+\resulttable{latency}{Latency per stage, measured on \result{latency/device}
+(\result{latency/platform}) with \result{latency/clips} clips.}{tab:latency}
+End-to-end p95: \result{latency/total_p95} ms (target: \result{latency/target}).
+Only a measurement on the deployment GPU tests the target.
+
+\section{Explanations}
+\teamtodo{explanation examples from \code{scripts/explain.py} on face-blurred PAHS clips, and the
+sanity-check results; add them through the exporter, not by hand.}

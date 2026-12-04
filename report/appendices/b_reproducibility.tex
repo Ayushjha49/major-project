@@ -1,0 +1,28 @@
+\chapter{Reproducibility}\label{app:repro}
+
+Every result in Chapter~\ref{ch:results} can be regenerated from the repository and the data with
+the commands below. Each run folder records its configuration, git revision, data sources and the
+hashes of the pretrained weights it used.
+
+\begin{verbatim}
+make install                                   # locked environment (uv, Python 3.11)
+make check                                     # lint, type check, tests
+uv run python scripts/build_manifest.py <data config>
+uv run python scripts/extract_pose.py ...
+uv run python scripts/train.py pahs_phases     # lab GPU (docs/sops/gpu_server_runbook.md)
+uv run python scripts/evaluate.py --research --out outputs/eval/final name=<run> ...
+uv run python scripts/benchmark_latency.py --run <run> --device cuda
+uv run python scripts/export_report.py outputs/eval/final --research \
+       --latency outputs/latency/<ts>/latency.json
+make report                                    # latexmk -> report/main.pdf
+\end{verbatim}
+
+\section*{This build}
+\ifresultsexported
+Export created \result{export/created} from code revision \result{export/git}; data sources:
+\result{export/sources}; reference model: \result{export/reference}. The export folder's
+\code{export.json} lists the SHA-256 of every metrics file used.
+\else
+No results have been exported into this build.
+\fi
+\teamtodo{final run identifiers, training time per phase and GPU model, from the run records.}

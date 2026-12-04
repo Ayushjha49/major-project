@@ -40,10 +40,13 @@ Mock-ED footage is annotated in CVAT and imported with `scripts/annotate_cvat_im
 | `tests/` | `unit/` per module, `integration/` end-to-end |
 | `docker/` | GPU server image (environment only) and compose file (M13) |
 | `docs/` | Technical reference, ADRs, SOPs (`docs/sops/`), defence guide |
-| `report/` | LaTeX final report |
+| `report/` | LaTeX final report; results only through `scripts/export_report.py` (`report/README.md`, ADR-058) |
 | `data/` | **Not in git.** `synthetic/`, `mock_ed/`, `pahs/`, `public/` are kept physically separate |
 | `outputs/` | **Not in git.** Run directories with config snapshot, metrics, plots, checkpoints |
 
 ## Documentation
 Start with `docs/architecture.md`, then `docs/design_decisions.md` (why the implementation
 departs from the proposal in places), then `docs/modules/*.md`.
+For the defence: `docs/defence_guide.md`. Before any clinical use: `docs/deployment.md`.
+Procedures: `docs/sops/` (GPU server, mock-ED annotation, data handling, model maintenance).
+Report: `report/README.md` (`make report` needs TeX Live).

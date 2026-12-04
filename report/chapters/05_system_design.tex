@@ -1,0 +1,87 @@
+\chapter{System Design and Implementation}\label{ch:design}
+
+\section{Runtime architecture}
+Figure~\ref{fig:runtime} shows the live system. Each box is a Python package (the dashboard is a
+TypeScript application); a package may depend only on packages above it and only through the
+shared types.
+
+\begin{figure}[htbp]\centering\small
+\begin{verbatim}
+ CCTV (entrance)
+   -> capture        frames from file / RTSP / webcam; rolling pre-roll buffer
+   -> segmentation   MOG2 gate -> YOLOv8n-pose boxes -> ByteTrack -> 5 s clip per arrival
+   -> preprocess     8 frames, letterbox 224x224, normalise; pose at 15 fps
+   -> pose           one subject per clip, 17 keypoints, body-normalised features
+   -> models         TimeSformer (768-d) + pose encoder (64-d) -> fusion head -> 3 logits
+   -> calibration    temperature T, threshold tau (both from validation)
+   -> inference      prediction per clip; re-score every 5 min; alerts needing a nurse
+   -> serve          FastAPI REST + WebSocket; append-only, hash-chained SQLite audit log
+   -> dashboard      React: patient queue, pending alerts, overdue re-scores, watermark
+\end{verbatim}
+\caption{Runtime view of the system.}\label{fig:runtime}
+\end{figure}
+
+\section{Capture and arrival segmentation}\label{sec:segmentation}
+Frames come from a recorded file, an RTSP/HTTP stream (with reconnection) or a webcam. A MOG2
+background subtractor on a downscaled region of interest skips the person detector when the scene
+is empty and nobody is being tracked (ADR-039). Otherwise YOLOv8n-pose runs at a low confidence
+(0.1) so that ByteTrack's second association stage receives low-confidence boxes (ADR-041); ByteTrack
+is implemented in the project and checked against the Ultralytics implementation (ADR-040). A track
+that is first seen inside the entrance polygon and matched in at least three frames is an arrival;
+its clip starts one second before that point and lasts five seconds, and the arriving person's box
+in every frame is saved beside the clip (ADR-042). The entrance polygon, region of interest and
+gate settings are per camera and have not yet been tuned on a real camera: \notmeasured.
+
+\section{Inference, re-scoring and alerts}
+The inference engine prepares a clip with the same functions as training, so training and live
+inputs cannot drift apart (ADR-045). It outputs calibrated probabilities, the class under the
+decision rule at $\tau$ (the class shown to nurses; ADR-051) and the latency of each stage. While a
+patient remains in view, a new clip is cut and scored every five minutes, and a per-track history
+records the trend (ADR-044).
+
+Two alert rules exist (ADR-046): \emph{RED threshold} ($p_{\text{RED}} \ge \tau$, the validated
+operating point) and \emph{rising trend} (a rise of at least 0.15 within 30 minutes while below
+$\tau$). Every alert stays pending until a named nurse confirms or dismisses it; nothing resolves
+automatically, not even when the patient leaves the view. One alert card per patient is updated in
+place. After a dismissal the same rule waits 30 minutes unless $p_{\text{RED}}$ rises by a further
+0.10. These trend and cooldown values are configuration choices with no validation data yet; their
+sensitivity and alert burden are \notmeasured. A model calibrated on non-PAHS data is refused on a
+PAHS stream.
+
+\section{Server and audit log}
+A FastAPI server exposes the queue, alerts and events over REST and pushes new events over a
+WebSocket. Every event is first written to an append-only SQLite log, protected by database
+triggers against updates and deletes and chained by hashes so that tampering is detectable, and only
+then pushed to clients (ADR-048). A timer on the stream clock reports patients whose re-score is
+overdue (ADR-047). The prototype listens on localhost only and has no authentication; the nurse
+identifier is self-declared (ADR-049). This blocks any clinical deployment
+(Section~\ref{sec:deploy-blockers}).
+
+\section{Nurse dashboard}
+The dashboard (React and TypeScript, no UI libraries; ADR-050) shows the patient queue with the
+suggested class, the pending alerts with confirm and dismiss buttons that require a nurse
+identifier, and the list of patients overdue for re-assessment. The server is the source of truth:
+the screen never undoes a recorded decision (ADR-052). On non-PAHS data the watermark is shown on
+the screen. The live camera overlay and explanation views are deferred until face-blurred frames can
+be served (ADR-038, ADR-050).
+
+\section{Training infrastructure}
+Development and tests run on a Mac M2; training runs on a lab CUDA GPU server in a Docker image that
+holds the locked Python environment only, with code, data, weights and outputs bind-mounted
+(ADR-053). Pretrained weights are pinned to a revision and verified by SHA-256 hash before use
+(ADR-024). The procedure is in \code{docs/sops/gpu_server_runbook.md}.
+
+\section{Software engineering practice}
+\begin{itemize}
+  \item One milestone at a time; each has code, unit tests, a documentation page and decision
+        records, and passes a gate (lint, static type check and the test suite) before the next.
+  \item Every design decision that departs from the proposal is recorded as an ADR
+        (Appendix~\ref{app:adr}).
+  \item Results reach this report only through \code{scripts/export_report.py} (ADR-058); a test
+        fails if a decimal number is typed into the results chapter.
+\end{itemize}
+
+\section{Latency}
+The proposal's target is at most 2~s per clip on the lab RTX 3060. Latency per stage is measured
+by \code{scripts/benchmark_latency.py}; Section~\ref{sec:res-latency} reports it with the device on
+which it was measured.

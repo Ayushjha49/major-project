@@ -1,0 +1,160 @@
+\chapter{Methodology}\label{ch:method}
+
+Figure~\ref{fig:research-view} summarises the offline research pipeline. Every stage is a separate
+Python package with unit tests and a documentation page (\code{docs/modules/}); stages exchange data
+only through typed contracts (\code{triage/core/types.py}) and the manifest schema
+(\code{docs/data_contract.md}). Components are chosen by name from YAML configuration, so a
+backbone, loss or data source can be swapped without changing the code that calls it.
+
+\begin{figure}[htbp]\centering\small
+\begin{verbatim}
+ data source adapter -> manifest (validated) -> patient-level split
+        |                                          |
+ pose extraction (cached) -> clip dataset -> training (phases 1-3) -> checkpoints
+                                                                        |
+                              calibration on VALIDATION (T, tau)  <-----+
+                                                                        |
+                              evaluation on TEST, once            <-----+ -> metrics, figures, report
+\end{verbatim}
+\caption{Research (offline) view of the pipeline.}\label{fig:research-view}
+\end{figure}
+
+\section{Data}\label{sec:data}
+\subsection{Sources and provenance}
+Four data sources are kept physically and logically apart; every manifest row carries its
+\code{source} (ADR-004):
+\begin{description}
+  \item[pahs] real ED footage from PAHS with EMR outcomes. The only source that can give research
+        results. \emph{Not yet available: ethics approval is pending.}
+  \item[mock\_ed] recordings of volunteers acting as patients at a mock entrance, annotated in CVAT
+        (\code{docs/sops/mock_ed_annotation.md}). Engineering tests and phase-1 training only.
+  \item[synthetic] procedurally generated stick-figure clips with a controllable class signal, used
+        only to test that the pipeline learns (ADR-007, ADR-015).
+  \item[public] public action datasets, reserved for pre-training.
+\end{description}
+Any evaluation on non-PAHS data carries the watermark ``\watermarktext'' on every figure, table
+and report, and a research export refuses non-PAHS data.
+
+\subsection{Manifest and data adapters}
+One manifest row describes one clip: identifiers (clip, patient, camera), file path, start and end
+time, arrival timestamp, label, the nurse's triage category, outcome, age, sex, activity tag,
+source and split. A schema validator rejects malformed rows and leaking splits. A new data source
+is a new adapter plus a YAML file; no other module changes. The PAHS adapter will be written only
+after the real export has been inspected.
+
+\subsection{Labels}\label{sec:labels}
+The class label is derived from the EMR disposition through a configurable map. The draft map is
+ICU, HDU and death $\to$ RED; ward and other admission $\to$ YELLOW; discharge $\to$ GREEN.
+\teamtodo{the final label map and the handling of LAMA, referral and transfer, as agreed with the
+clinical supervisors.}
+The nurse's triage category is recorded separately and used only as a comparator.
+
+\subsection{Splits}
+Splits are always at patient level, because clips of one patient share appearance and would leak
+between splits. For PAHS data the default is a temporal split (70 / 15 / 15 by arrival time): the
+model is trained on earlier arrivals and tested on later ones, as it would be deployed (ADR-006).
+
+\subsection{Data sufficiency}\label{sec:sufficiency}
+The pre-specified targets apply only if at least \RedPatientGate{} RED patients are captured. The
+evaluation reports the RED count against this gate and states which tier applies
+(Section~\ref{sec:res-data}).
+
+\section{Arrival segmentation}
+A five-second clip is cut for each arrival, starting one second before the patient is first seen
+in the entrance zone. The same segmenter is used live and to cut training clips from annotated
+recordings, so both see the same window (ADR-042, ADR-055). Details are in
+Section~\ref{sec:segmentation}.
+
+\section{Frame preparation}
+For the video stream, 8 frames are sampled uniformly over the clip (random positions within each
+segment during training, fixed at test time). Frames are letterboxed to $224\times224$ rather than
+stretched, because stretching a 16:9 frame distorts lean angle and stride (ADR-012), and normalised
+with the statistics of the backbone's own checkpoint (ADR-013, ADR-024). Faces are not blurred in
+the model input, because pallor and cyanosis are facial cues; anything exported outside the
+approved storage is face-blurred (ADR-014).
+
+\section{Pose extraction and features}
+YOLOv8n-pose with locally stored, hashed weights detects people and their 17 keypoints at 15 frames
+per second (ADR-002, ADR-016). One subject per clip is followed with velocity-predicted IoU tracking
+and, where available, the segmenter's box (ADR-018). Keypoints are body-normalised: centred on the
+hips and scaled by one torso length per clip, so the features do not depend on where the patient is
+or how far from the camera (ADR-019). The classical baselines use named clip-level features
+(speed, sway, posture angle and similar), with NaN where a feature cannot be computed (ADR-020).
+
+\section{Models}
+\subsection{Proposed model}
+The video stream is TimeSformer-base pretrained on Kinetics-400~\cite{bertasius2021space,kay2017kinetics};
+its 768-dimensional classification token summarises the clip. The pose encoder applies a two-layer
+MLP to each frame's 51 values plus 34 velocities, then masked mean and max pooling over valid frames,
+giving a 64-dimensional vector (ADR-025). The two vectors are concatenated (late fusion) and a head
+outputs three logits; an auxiliary head on the pose vector alone outputs three more (ADR-029).
+
+\subsection{Baselines and ablations}
+\begin{itemize}
+  \item prevalence (predicts the training class frequencies);
+  \item the nurse's triage category on the same patients (Section~\ref{sec:nurse});
+  \item pose features with logistic regression, and with gradient-boosted trees (scikit-learn;
+        ADR-030);
+  \item pose-only and video-only versions of the proposed network (same code, streams switched off);
+  \item S3D (I3D family, RGB only)~\cite{xie2018rethinking} as the 3D-CNN baseline, with R(2+1)D-18
+        as a cheaper option~\cite{tran2018closer} (ADR-028).
+\end{itemize}
+
+\section{Loss}
+\begin{equation}
+  \mathcal{L} = w_{\text{main}}\,\mathcal{L}_{\text{focal}}(z_{\text{fused}}, y)
+  + w_{\text{pose}}\,\mathcal{L}_{\text{CE}}(z_{\text{pose}}, y)
+  + w_{\text{cons}}\,T^2\,\mathrm{KL}\big(\sigma(z_{\text{fused}}/T)\,\|\,\sigma(z_{\text{pose}}/T)\big)
+\end{equation}
+with $w = (1.0, 0.3, 0.2)$ from the proposal, focal $\gamma = 2$, $\alpha = (1, 1.5, 5)$ for
+(GREEN, YELLOW, RED), $T = 2$, and the fused side detached in the consistency term (ADR-027).
+Whether the auxiliary terms help is an ablation: \notmeasured.
+
+\section{Training}
+Fine-tuning runs in three phases (ADR-032): the backbone frozen (learning rate $10^{-3}$), the
+last four of twelve blocks unfrozen ($10^{-5}$), then all blocks ($10^{-6}$). New layers get a larger
+learning rate. Early stopping and checkpoint selection use the validation split only, and each
+phase starts from the best weights of the previous one. Training stops if two class-level
+imbalance corrections are stacked without an explicit flag (ADR-031). Checkpoints store every
+random-number state, so an interrupted run resumes exactly (ADR-034). Batch size and gradient
+accumulation are set from a memory measurement on the lab GPU (ADR-056): \notmeasured.
+\teamtodo{epochs, batch size and run time per phase, from the run records of the final training.}
+
+\section{Calibration and the RED threshold}
+After training, one temperature $T$ is fitted on the validation split. The RED threshold $\tau$
+is then chosen on the calibrated validation probabilities as the largest threshold that reaches the
+target RED sensitivity of \TargetRedSensitivity{} (ADR-008, ADR-033). The decision rule is
+\begin{equation}
+  \hat{y} = \begin{cases}\text{RED} & \text{if } p_{\text{RED}} \ge \tau,\\
+  \arg\max(p_{\text{GREEN}}, p_{\text{YELLOW}}) & \text{otherwise.}\end{cases}
+\end{equation}
+Plain argmax is not used: with a rare RED class it keeps specificity high and misses RED patients,
+the wrong trade-off for triage. $\tau$ is flagged unstable when validation holds fewer than 20 RED
+clips. The calibration code refuses any row that is not from the validation split.
+
+\section{Evaluation protocol}\label{sec:protocol}
+The evaluation framework was written and tested before any model existed (ADR-009), and every
+model, baseline and the nurse comparator goes through the same code. The test split is evaluated
+once: a per-run ledger refuses a second evaluation, and a forced one is shown in the report
+(ADR-035). Reported for each model:
+\begin{itemize}
+  \item discrimination: per-class, macro and micro ROC AUC, RED-vs-rest AUC with DeLong CI, PR AUC;
+  \item at $\tau$: confusion matrix; sensitivity, specificity, PPV, NPV and F1 per class;
+  \item under- and over-triage, critical under-triage (RED not flagged), quadratic-weighted $\kappa$;
+  \item calibration: ECE, Brier and reliability diagrams before and after temperature scaling;
+  \item decision curve and alert burden (alerts per hour and per day);
+  \item subgroups (age band, sex, time of day, camera, activity) with a warning when $n < 30$;
+  \item error analysis: missed RED cases and false alerts, error rate by activity;
+  \item patient-level bootstrap CIs, and DeLong tests and paired bootstrap differences for model
+        comparisons. Each model is compared at its own validation $\tau$ (ADR-036).
+\end{itemize}
+Targets are reported as \emph{met} only if the whole 95\% CI lies on the right side of the
+target; for RED sensitivity the CI is the wider of the bootstrap and Wilson intervals.
+
+\section{Explainability}\label{sec:xai}
+For each clip the system can produce gradient-weighted attention rollout (the primary map),
+Grad-CAM and plain rollout for the video stream, and integrated gradients and occlusion for the
+pose stream; permutation importance for the classical baselines (ADR-037, ADR-038). Every
+explanation method is checked by a randomisation sanity check. On synthetic data with planted
+evidence, gradient-weighted rollout localised the evidence reliably; this is a test of the code,
+not evidence about real patients.

@@ -1,0 +1,81 @@
+\chapter{Related Theory}\label{ch:theory}
+
+\section{Video transformers and divided attention}
+A vision transformer cuts each frame into $16\times16$ patches, embeds each patch as a token and
+processes the token sequence with self-attention. For $T$ frames of $N$ patches, joint space--time
+attention costs $O((TN)^2)$. TimeSformer~\cite{bertasius2021space} divides it: each block first
+attends over time (the same patch position across frames), then over space (all patches within a
+frame), costing $O(TN^2 + NT^2)$. A classification token summarises the clip as a 768-dimensional
+vector. Because the pretrained model saw 8-frame clips, its time embeddings and memory budget are
+built around that length; this project samples 8 frames per clip (ADR-003).
+
+\section{Pose estimation}
+A top-down or single-shot pose model returns, for each person, keypoints $(x_k, y_k, c_k)$ with a
+confidence $c_k$. The COCO convention has 17 keypoints~\cite{lin2014coco}. Pose discards
+appearance and keeps geometry, which makes it robust to clothing and lighting and cheap to process
+at a higher frame rate than the video stream.
+
+\section{Focal loss and class imbalance}
+RED patients are a small fraction of arrivals. Cross-entropy is dominated by easy, common
+examples. Focal loss~\cite{lin2017focal} multiplies the cross-entropy of the true class by
+$(1-p_t)^\gamma$, down-weighting well-classified examples:
+\begin{equation}
+  \mathcal{L}_{\text{focal}} = -\alpha_{y}\,(1-p_{y})^{\gamma}\log p_{y}.
+\end{equation}
+Class weights $\alpha$, oversampling and threshold choice all move predictions towards the rare
+class; stacking them over-corrects and damages calibration, so the project uses one correction by
+default and sets the operating point with a threshold (ADR-026, ADR-031).
+
+\section{Knowledge distillation}
+A consistency term $T^2\,\mathrm{KL}\big(\mathrm{softmax}(z_a/T)\,\|\,\mathrm{softmax}(z_b/T)\big)$
+pushes one head's softened prediction towards another's~\cite{hinton2015distilling}. Here the
+fused head teaches the pose-only head, so the pose head is a usable fallback (ADR-027).
+
+\section{Calibration}
+A model is calibrated if, among clips given probability $p$, a fraction $p$ belong to the class.
+Temperature scaling~\cite{guo2017calibration} divides the logits by one scalar $T$ fitted by
+minimising the negative log-likelihood on validation data. It does not change the ranking (or the
+argmax) and, with one parameter, cannot over-fit a small validation set. The expected calibration
+error bins predictions by confidence and averages the gap between confidence and accuracy:
+\begin{equation}
+  \mathrm{ECE} = \sum_{b=1}^{B} \frac{|S_b|}{n}\,\big|\mathrm{acc}(S_b) - \mathrm{conf}(S_b)\big|.
+\end{equation}
+The Brier score (mean squared error of the probability vector) and NLL are proper scoring rules
+and are reported alongside it.
+
+\section{Discrimination and its uncertainty}
+The ROC AUC is the probability that a randomly chosen positive is ranked above a randomly chosen
+negative. For three classes the project reports one-vs-rest AUC per class, their mean (macro) and
+the pooled (micro) AUC. DeLong's method~\cite{delong1988comparing} gives the variance of an AUC and
+of the difference between two correlated AUCs on the same patients. Confidence intervals for the
+other metrics come from a patient-level (cluster) bootstrap~\cite{efron1979bootstrap}: patients,
+not clips, are resampled, because clips of one patient are correlated. For a proportion near 0 or
+1 the percentile bootstrap collapses; the Wilson interval~\cite{wilson1927probable} does not
+(ADR-036).
+
+\section{Ordinal agreement}
+Triage categories are ordered. Quadratic-weighted $\kappa$~\cite{cohen1968weighted} penalises a
+RED$\to$GREEN error four times as much as a RED$\to$YELLOW error, which matches clinical severity
+better than accuracy does. Under-triage is a prediction below the true class and over-triage one
+above it (class indices GREEN = 0, YELLOW = 1, RED = 2; ADR-001).
+
+\section{Decision curve analysis}
+Net benefit at threshold probability $p_t$ is
+$\frac{\mathrm{TP}}{n} - \frac{\mathrm{FP}}{n}\cdot\frac{p_t}{1-p_t}$~\cite{vickers2006decision}.
+Plotting it over a range of $p_t$ against ``alert everyone'' and ``alert no one'' shows whether
+acting on the model's alerts would be better than either default.
+
+\section{Background subtraction and multi-object tracking}
+MOG2~\cite{zivkovic2004improved} models each pixel as a mixture of Gaussians that adapts over time;
+pixels that do not fit are foreground. ByteTrack~\cite{zhang2022bytetrack} predicts each track's
+box with a constant-velocity Kalman filter and matches detections to tracks with the Hungarian
+algorithm on IoU, first high-confidence detections, then low-confidence ones, which keeps tracks
+alive through partial occlusion.
+
+\section{Explanations for video transformers}
+Grad-CAM~\cite{selvaraju2017gradcam} weights a layer's activations by the gradient of the class
+score. In a transformer the token maps are less spatially faithful than in a CNN; attention
+rollout~\cite{abnar2020quantifying} multiplies attention matrices across layers, and the
+gradient-weighted variant~\cite{chefer2021generic} keeps only attention that increases the target
+logit. The randomisation sanity check~\cite{adebayo2018sanity} tests whether a map depends on the
+trained weights at all.

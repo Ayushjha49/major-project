@@ -1,5 +1,5 @@
 .PHONY: install test lint typecheck check smoke clean dashboard-install dashboard-build dashboard-check \
-	gpu-image gpu-env gpu-smoke
+	gpu-image gpu-env gpu-smoke report report-adr report-clean
 
 install:
 	uv sync --all-extras --group dev
@@ -47,6 +47,16 @@ gpu-env:  ## environment + weights check in the image, needs a GPU → outputs/e
 
 gpu-smoke:  ## acceptance test: TimeSformer fusion, 3 phases × 3 steps, synthetic data, on the GPU
 	$(COMPOSE) run --rm triage python scripts/train.py gpu_smoke_synthetic
+
+# M14 LaTeX report (report/README.md). Export first: scripts/export_report.py <evaluate.py --out> [--research]
+report:  ## build report/main.pdf (needs TeX Live with latexmk); unexported results print [not yet measured]
+	cd report && latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+
+report-adr:  ## regenerate Appendix A from docs/design_decisions.md
+	uv run python scripts/make_adr_appendix.py
+
+report-clean:
+	cd report && latexmk -C main.tex
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage

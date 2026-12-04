@@ -68,3 +68,9 @@ is the wrong trade-off for triage.
 `calibration_from_validation`, `model_comparison`, `test_access_ledger`), `figures/*.png`,
 `report.md`, `report.html` (self-contained); plus `DIR/model_comparison.csv` and
 `DIR/summary.json`. `--research` additionally requires every test clip to be PAHS data.
+
+## 7. Into the report (M14)
+`scripts/export_report.py DIR [--research] [--latency latency.json]` turns one evaluation folder into
+`report/generated/`: result macros, tables and figures for the LaTeX report. `--research` repeats the
+provenance check, and a non-PAHS export puts the watermark on every page. A value the evaluation did
+not produce prints "[not yet measured]" (ADR-058, `docs/modules/report.md`).

@@ -1,0 +1,72 @@
+\chapter{Introduction}\label{ch:intro}
+
+\section{Background}
+Emergency departments (EDs) sort arriving patients by urgency before they are seen. The triage
+nurse assigns each patient an acuity category; at the PAHS Emergency Department the categories are
+RED (immediate), YELLOW (urgent) and GREEN (can wait). Triage is done under time pressure, and a
+patient who is under-triaged waits in a queue while possibly deteriorating.
+\teamtodo{background on the PAHS ED: patient volume, current triage procedure and staffing, with
+citations from the proposal.}
+
+Much of what a triage nurse notices first is visible: how a patient walks in, whether they are
+carried or wheeled, whether they can stand, their posture and their movement. An entrance camera
+sees every arrival. This project asks whether those first seconds of video carry enough signal to
+help a nurse notice a patient who needs immediate attention.
+
+\section{Problem statement}
+Visual signs of high acuity are available at the door, before any vital signs are taken, but no
+tool turns them into a prompt for the triage nurse. The project builds and evaluates such a tool:
+from entrance CCTV it suggests a RED / YELLOW / GREEN category for each arriving patient, raises an
+alert when the calibrated RED probability crosses a threshold, and re-scores patients who remain in
+view. It is \emph{decision support}. A named nurse confirms or dismisses every alert, and the
+system never assigns a triage category on its own.
+
+\section{Objectives}
+\teamtodo{align the wording with the approved proposal.}
+\begin{enumerate}
+  \item Build a pipeline that segments each arrival from entrance CCTV into a short clip, extracts
+        the patient's pose, and classifies the clip as RED, YELLOW or GREEN with calibrated
+        probabilities.
+  \item Raise RED alerts at a threshold chosen on validation data for a target RED sensitivity of
+        \TargetRedSensitivity, and re-score waiting patients every five minutes, with every alert
+        requiring nurse acknowledgement.
+  \item Evaluate the system honestly on held-out PAHS patients: discrimination, calibration, under-
+        and over-triage, clinical utility and alert burden, with patient-level confidence intervals,
+        and compare it with the nurse's own triage category on the same patients.
+  \item Explain the model's suggestions visually (attention and pose attribution) so a nurse can see
+        what the suggestion was based on.
+\end{enumerate}
+
+Pre-specified targets (from the proposal): macro AUC above \TargetMacroAUC, RED sensitivity of at
+least \TargetRedSensitivity, and ECE below \TargetECE. They apply only if at least
+\RedPatientGate{} RED patients are captured (Section~\ref{sec:sufficiency}); below that, the study
+reports baseline and protocol-validation results with confidence intervals.
+
+\section{Scope}
+\begin{itemize}
+  \item Adult patients arriving through the camera-covered entrance of the PAHS ED.
+        \teamtodo{inclusion and exclusion criteria exactly as approved by the ethics committee.}
+  \item Input is video only: no vital signs, no speech, no EMR fields at prediction time.
+        EMR outcomes and the nurse's triage category are used as labels and as the comparator.
+  \item A research prototype for a prospective, observational study. Deployment in clinical care is
+        out of scope; Section~\ref{sec:deploy-blockers} lists what would be needed.
+\end{itemize}
+
+\section{Limitations known in advance}
+\begin{itemize}
+  \item The class label comes from the EMR outcome (Section~\ref{sec:labels}). It is a proxy for
+        acuity at the door, and the mapping must be agreed with the clinical supervisors.
+  \item The number of RED patients captured limits how precisely RED sensitivity can be estimated
+        (Section~\ref{sec:sufficiency}).
+  \item One hospital, one camera layout: results may not transfer to other EDs without
+        re-validation.
+  \item Video cannot see many causes of high acuity (for example, chest pain in a patient who walks
+        in normally). The tool is an extra signal, not a replacement for triage.
+\end{itemize}
+
+\section{Report organisation}
+Chapter~\ref{ch:lit} reviews related work and Chapter~\ref{ch:theory} the theory the system uses.
+Chapter~\ref{ch:method} describes data, models, training, calibration and the evaluation protocol;
+Chapter~\ref{ch:design} the runtime system. Chapter~\ref{ch:results} reports results,
+Chapter~\ref{ch:discussion} discusses them, and Chapter~\ref{ch:conclusion} concludes.
+Appendix~\ref{app:adr} lists every design decision with its reason.

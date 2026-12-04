@@ -41,6 +41,8 @@
                                        calibration/ (on validation) ◄┘
                                                                      │
                                        evaluation/ (on test only)  ◄─┘  → metrics.json, figures, report
+                                                                     │
+                                       evaluation.latex_export  ◄────┘  → report/generated/ → LaTeX report (M14)
 ```
 `experiments/` drives the last step: `evaluate_runs` evaluates each run's test split once
 (ledger, ADR-035). `make smoke` runs the whole research view on synthetic data in one command
@@ -51,7 +53,7 @@
 |---|---|---|---|
 | `core` | — | types, registry, config, paths, seeding | numpy, omegaconf |
 | `data` | source-specific files (mock-ED: recordings + CVAT XML, M13) | manifest DataFrame → `Sample`; mock-ED clips + box sidecars; `build_source` writes split manifests | core; OpenCV for video I/O |
-| `evaluation` | `y_true`, `probs`, `meta` DataFrame | metrics dict, figures, report | core (no torch) |
+| `evaluation` | `y_true`, `probs`, `meta` DataFrame; for the LaTeX export, an evaluation folder | metrics dict, figures, report; `report/generated/` for the LaTeX report (M14, ADR-058) | core (no torch) |
 | `preprocess` | raw frames (T×H×W×3 uint8), fps, optional person box / pose | float32 numpy T×C×H×W; frame indices (samplers); de-identified frames | core |
 | `pose` | raw frames (via `data.video_io`), sampler, optional target box | `PoseSequence` (T×17×3 frame-normalised + subject boxes); clip features; `pose_cache/<tag>/*.npz` | core, data (video I/O), ultralytics |
 | `models` | `ModelBatch` (collated `Sample`s) | `ModelOutput` (logits B×3, aux logits, embedding); `VideoInputSpec`. Classical baselines: feature DataFrame → probs (n×3), no torch | core, torch, transformers, torchvision; scikit-learn (classical) |

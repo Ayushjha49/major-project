@@ -1,0 +1,42 @@
+% Video-Based AI Triage: BE major project report.
+% Build: `make report` from the repository root (needs a TeX distribution with latexmk), after
+% `scripts/export_report.py` has written generated/. Without an export every result prints as
+% [not yet measured]; nothing in this report is typed in by hand (ADR-058).
+\documentclass[12pt,a4paper,oneside]{report}
+\input{preamble.tex}
+
+% Results, tables and figures from the one-time test evaluation (absent until an export exists).
+\IfFileExists{generated/results.tex}{\input{generated/results.tex}\resultsexportedtrue}{}
+
+\begin{document}
+
+\pagenumbering{roman}
+\input{frontmatter/title.tex}
+\input{frontmatter/declaration.tex}
+\input{frontmatter/acknowledgement.tex}
+\input{frontmatter/abstract.tex}
+\tableofcontents
+\listoffigures
+\listoftables
+\input{frontmatter/abbreviations.tex}
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/01_introduction.tex}
+\input{chapters/02_literature_review.tex}
+\input{chapters/03_theory.tex}
+\input{chapters/04_methodology.tex}
+\input{chapters/05_system_design.tex}
+\input{chapters/06_results.tex}
+\input{chapters/07_discussion.tex}
+\input{chapters/08_conclusion.tex}
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\appendix
+\input{appendices/a_design_decisions.tex}
+\input{appendices/b_reproducibility.tex}
+\input{appendices/c_ethics_privacy.tex}
+
+\end{document}

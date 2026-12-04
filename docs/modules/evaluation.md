@@ -14,6 +14,7 @@ softmax), optional `meta` (manifest rows).
 | `errors.py` | `error_analysis` (missed RED, false alerts, by activity) |
 | `plots.py` | ROC, PR, confusion, reliability, decision curve, p_RED distribution, model-comparison ROC |
 | `report.py` | `EvalConfig`, `evaluate` → `EvaluationResult`, `compare_models`, `nurse_baseline`, `write_report`, `ProvenanceError` |
+| `latex_export.py` | M14: `export_report` → `report/generated/` (result macros, tables, figures); provenance check; ADR appendix. See `docs/modules/report.md` |
 
 ## Algorithms worth explaining in the defence
 * **ECE.** Split predictions into 15 confidence bins; ECE = Σ_b (n_b/N)·|acc_b − conf_b|.

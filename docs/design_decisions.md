@@ -899,3 +899,54 @@ with data. Mock-ED is tempting as pre-training for PAHS.
 **Consequences.** Epoch counts in `timesformer_phases.yaml` remain placeholders until mock-ED validation
 curves exist. `pahs_phases` exists as a config, but cannot run before the PAHS adapter is written from
 the real export.
+
+## ADR-058 Report numbers come only from the exporter; missing values print "[not yet measured]" (M14)
+**Context.** The LaTeX report will be read by examiners as the record of the study. CLAUDE.md requires
+every number in it to come from a run in `outputs/`. Numbers copied by hand from a report drift from the
+run they came from, and a placeholder value typed "for layout" can survive into the final PDF. Real data
+does not exist yet, so the report must be complete in structure while holding no results.
+
+**Decision.**
+* `scripts/export_report.py` (`triage.evaluation.latex_export`) reads the folder written by the one-time
+  test evaluation (`scripts/evaluate.py`, ADR-035) and writes `report/generated/`: `results.tex`
+  (`\setresult{<model>/<key>}{value}`), booktabs tables, copies of the evaluation figures, and
+  `export.json` (sources, mode, git revision, SHA-256 of every `metrics.json`). `report/generated/` is
+  gitignored.
+* The report uses only `\result{key}`, `\resulttable{name}` and `\resultfigure{model/figure}`. A key
+  that no export holds prints a red **[not yet measured]**; a missing table or figure prints a framed
+  placeholder. The reference model is aliased as `ref/`, so chapters do not hard-code model names.
+* Provenance: `--research` refuses unless every model's test data is PAHS only. A plain export refuses
+  PAHS reports, so a real result is never printed under the pipeline-test watermark. Mixed sources are
+  always refused. A pipeline-test export sets `\pipelinetesttrue`: the watermark goes on every page
+  header, the title page and the start of the results chapter.
+* The exporter replaces only a folder it wrote itself (`export.json` present).
+* Tests: the results chapter may contain no typed decimal number; every key, table and figure name the
+  report uses must be one the exporter can write; the report's target values must equal
+  `configs/eval/default.yaml`.
+
+**Why.** The same rule as the test ledger and the provenance guard: a rule that can be checked by code is
+not left to memory. A value the evaluation did not produce stays visibly absent instead of being guessed.
+
+**Consequences.** Narrative text that interprets results (discussion, abstract, conclusion) is marked
+`\teamtodo{...}` and must quote numbers through `\result{...}`. Literature numbers (Ip et al., ADR-010)
+are context and live in the literature chapter, not the results chapter. Subgroup, error-analysis and
+latency tables are exported from the evaluation's own CSV / JSON files; explanation figures are not
+exported yet (they need face-blurred PAHS frames, ADR-038).
+
+## ADR-059 The report build is checked statically on the Mac; the PDF is built where TeX is installed (M14)
+**Context.** The M14 gate in the plan is "every module has a doc page; report builds". The development Mac
+has no TeX distribution (no `pdflatex`, `latexmk`, `tectonic`), and installing several GB of TeX Live on
+it was not done (low-memory rule; it needs the user's decision).
+
+**Decision.** `tests/unit/test_report.py` checks what a build would fail on and what matters for
+integrity: every `\input` resolves; every `\cite` key is in `references.bib`; braces and
+`\begin`/`\end` pairs balance in every file; result keys, tables and figures exist in the exporter;
+every ADR in `docs/design_decisions.md` is listed in Appendix A; every `triage` package is named in a
+module doc. `make report` runs `latexmk -pdf` and is the real build on a machine with TeX
+(TeX Live with `latexmk`, or Overleaf with `report/` uploaded after an export).
+
+**Consequences.** The static checks cannot catch every LaTeX error (an undefined control sequence, a
+missing package). **A real PDF build has not been run yet.** It is an open item. The bibliography was
+written from the references the docs already cite. Only Ip et al. 2024 has been verified against the
+paper (ADR-010). The other entries must be checked against the publisher before submission
+(`report/references.bib` header).
