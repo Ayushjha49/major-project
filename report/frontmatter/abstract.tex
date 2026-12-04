@@ -1,0 +1,33 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Emergency departments triage arriving patients into acuity levels, and a patient who is
+under-triaged can wait while deteriorating. This project builds a \emph{decision-support} system
+that watches the entrance CCTV of the Emergency Department of Patan Academy of Health Sciences
+(PAHS) and suggests a RED / YELLOW / GREEN category for each arriving patient. Every suggestion and
+every alert must be confirmed or dismissed by a named nurse; the system never triages on its own.
+
+For each arrival the system cuts a five-second clip, extracts a 17-keypoint pose sequence with
+YOLOv8n-pose, and classifies the clip with a TimeSformer video transformer fused with a pose
+encoder. Probabilities are calibrated with temperature scaling, and a RED alert threshold $\tau$
+is chosen on the validation split for a target RED sensitivity of \TargetRedSensitivity.
+Patients are re-scored every five minutes while they remain in view. A FastAPI server keeps a
+hash-chained audit log of every event, and a React dashboard shows the queue and the alerts that
+await a nurse's decision. The evaluation framework was built before any model and reports
+discrimination, calibration, under- and over-triage, decision curves and alert burden with
+patient-level bootstrap confidence intervals.
+
+\textbf{Results.} The real PAHS footage is not yet available (ethics approval pending).
+\ifresultsexported\ifpipelinetest
+This build contains only pipeline-test numbers from \result{export/sources} data; they are not
+research results.
+\else
+On the PAHS test split, the reference model reached a macro AUC of \result{ref/macro_auc} and a RED
+sensitivity of \result{ref/red_sensitivity} at $\tau$, with an ECE of \result{ref/ece}
+(tier: \result{ref/tier}).
+\fi\else
+Results: \notmeasured. \teamtodo{rewrite this paragraph once the PAHS test evaluation exists;
+quote numbers only through result macros.}
+\fi
+
+\textbf{Keywords:} emergency triage, video classification, TimeSformer, pose estimation,
+calibration, clinical decision support.

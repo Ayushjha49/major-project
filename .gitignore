@@ -24,4 +24,12 @@ report/*.log
 report/*.out
 report/*.toc
 report/*.pdf
+report/*.bbl
+report/*.blg
+report/*.lof
+report/*.lot
+report/*.fls
+report/*.fdb_latexmk
+# exporter output: regenerated from outputs/ (ADR-058)
+report/generated/
 .DS_Store

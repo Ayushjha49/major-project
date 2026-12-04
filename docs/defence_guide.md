@@ -1,7 +1,131 @@
 # Defence Guide — likely examiner questions
 
 Short, defensible answers with pointers to the full reasoning. Grouped by milestone.
-*To do: backfill questions for ADR-001 to ADR-010 (M0–M2).*
+## Big picture (any examiner, any milestone)
+**Q: Is this system triaging patients?**
+No. It is decision support. It suggests a category and raises alerts, and a named nurse confirms or
+dismisses every alert. Nothing resolves on its own, not even when the score falls or the patient leaves
+the view (ADR-046). The nurse's decision and identity are stored in an append-only audit log (ADR-048).
+
+**Q: What are your results?**
+Real PAHS footage is not available yet; ethics approval is pending. Every number produced so far comes
+from synthetic or mock data. It tests the pipeline and is watermarked "PIPELINE TEST — NOT RESEARCH
+RESULTS". The report prints "[not yet measured]" wherever a research result belongs (ADR-004, ADR-058).
+Do not quote smoke-run numbers as results, even informally.
+
+**Q: How do you know your numbers will be honest when the data arrives?**
+Four mechanical guards, not good intentions:
+1. patient-level, temporal splits with a leakage check (ADR-006);
+2. calibration and τ fitted on validation only, and the calibration code refuses test rows (ADR-033);
+3. a per-run ledger that refuses a second look at test (ADR-035);
+4. a provenance guard that refuses to call non-PAHS data research (ADR-004).
+
+The report then takes its numbers only from the exporter (ADR-058).
+
+**Q: What happens if you capture fewer than 300 RED patients?**
+The targets (macro AUC > 0.80, RED sensitivity ≥ 0.85, ECE < 0.05) are then not claimed. The evaluation
+reports the RED count, states the tier ("baseline / protocol validation") and gives CIs. The Wilson
+interval shows how wide the RED-sensitivity estimate is with the RED cases we have (`evaluation_protocol.md` §1).
+
+**Q: What did you change from the proposal, and why?**
+Each change is an ADR with its reason, and Appendix A of the report lists them all. The main ones:
+* YOLOv8-pose instead of MediaPipe (ADR-002);
+* 8 frames instead of 150 (ADR-003);
+* letterbox instead of resize (ADR-012);
+* one imbalance correction instead of three stacked (ADR-026, ADR-031);
+* a defined consistency loss (ADR-027);
+* S3D instead of two-stream I3D (ADR-028);
+* pose trained from phase 1 (ADR-032);
+* an explicit RED-threshold decision rule (ADR-008);
+* no use of the uncited nurse figure (ADR-010).
+
+## M0 — Scaffold and core
+**Q: Why GREEN = 0, YELLOW = 1, RED = 2 when the proposal writes [p_RED, p_YEL, p_GRN]?**
+The classes are ordinal. With indices ordered by severity, under-triage is simply `pred < true` and
+over-triage is `pred > true`. Quadratic-weighted κ then applies directly, without a remapping that could
+be done wrong in one place. Display code may reorder the classes for nurses. (ADR-001)
+
+**Q: What stops someone presenting synthetic numbers as results?**
+Every manifest row carries `source`, and only `pahs` is research data. Reports on anything else are
+watermarked on every figure and table. `--research` refuses unless the whole test set is PAHS; the
+exporter repeats the check for the LaTeX report. (ADR-004, ADR-058)
+
+**Q: Why not Hydra for configuration?**
+We need group defaults, group swaps and dotted overrides. That is about 100 lines on top of OmegaConf.
+The behaviour is then easy to explain and to debug, and scripts keep a normal `main()` instead of
+Hydra's wrapper. (ADR-005)
+
+**Q: Why a registry instead of `if model == "timesformer"` in the code?**
+Components are chosen by name from YAML. A new backbone, loss or data source then needs no edit in the
+code that calls it. Ablations differ only in configuration, so a comparison cannot be confounded by a
+different code path. (`docs/modules/core.md`)
+
+## M1 — Data contract, splits, synthetic data
+**Q: Why split by patient and by time, not randomly by clip?**
+Re-scoring gives several clips per patient, and within an encounter the clothes, stretcher and
+companions are identical. A random clip split would put the same person in train and test and
+inflate every metric. A temporal split (train on earlier arrivals, test on later ones) is also how the
+model would be deployed. The validator rejects manifests that leak. (ADR-006)
+
+**Q: A temporal split may leave few RED cases in test. Is that a problem?**
+Yes, and it is reported rather than hidden. The sufficiency gate counts RED patients in test, and the
+Wilson CI shows the precision we actually have. Group k-fold is available for small or mock data,
+but not for the research estimate. (ADR-006)
+
+**Q: Why build synthetic data at all, and why not random noise?**
+With random data every model scores AUC ≈ 0.5, so a bug that breaks learning looks the same as a
+working pipeline. Synthetic clips have a controllable, learnable signal (gait speed, sway, posture,
+collapse). Tests can then check that the pipeline learns. This says nothing about patients. Synthetic
+clips stay in `data/synthetic/` with `source=synthetic`. (ADR-007, ADR-015)
+
+**Q: What happens when the real data does not match your schema?**
+That is expected. The PAHS adapter is written only after we have inspected the real export. A new
+adapter plus a YAML file is the only change, because every module reads the validated manifest, not the
+raw export. The label map (EMR outcome → class) is configuration, to be agreed with the clinical
+supervisors. (`docs/data_contract.md`)
+
+## M2 — Evaluation framework
+**Q: Why did you build the evaluation before any model?**
+All models, baselines and the nurse comparator go through one audited code path. A difference between
+two numbers then comes from the models, not from metric code. Each metric was tested against sklearn
+and closed-form values before anything depended on it: a perfect, a random and an inverted predictor
+must give the known answers. (ADR-009)
+
+**Q: Why not just argmax? Why a threshold τ?**
+RED is rare. Argmax keeps specificity high and misses RED patients, which is the wrong trade-off for
+triage. The rule is "RED if p_RED ≥ τ, else argmax(GREEN, YELLOW)". τ is the largest threshold that
+reaches 0.85 RED sensitivity on validation, after temperature scaling. On test, that sensitivity is
+measured, not assumed. Its cost is shown as specificity, alert burden and the decision curve.
+(ADR-008)
+
+**Q: Why patient-level bootstrap CIs?**
+Clips of one patient are correlated. Resampling clips would treat them as independent and give CIs
+that are too narrow. We resample patients. For RED sensitivity near 1 we also report the Wilson
+interval, because the percentile bootstrap collapses to [1, 1] when every RED case is caught.
+(`evaluation_protocol.md` §4, ADR-036)
+
+**Q: Why so many metrics?**
+Each answers a different question:
+* AUC: ranking without a threshold;
+* sensitivity, PPV and NPV at τ: what a nurse experiences;
+* under- and over-triage and quadratic-weighted κ: errors are not equal, and RED→GREEN is the worst;
+* calibration: a probability shown to a nurse must mean what it says;
+* decision curve and alert burden: whether acting on alerts beats the defaults, and whether the
+  workload is tolerable;
+* subgroups: who it fails for.
+
+(`evaluation_protocol.md` §3)
+
+**Q: Your proposal says nurse triage has AUC ≈ 0.67. How do you compare with that?**
+We don't. That figure has no citation in the proposal. It may be a rounding of Ip et al.'s 0.678,
+which is a model on triage clinical data, not nurses. The real nurse comparison uses the nurse's own
+triage category on the same test patients, with a DeLong test. (ADR-010)
+
+**Q: And Ip et al. 2024 (AUROC 0.693)?**
+Verified against the paper (doi:10.1038/s41746-024-01375-3). It is a US ED with a binary admission
+target, and its clips were taken at a different point in the visit. It is context from another
+cohort. It sits in a separate column and is never shown as a macro AUC, because a binary AUROC is not
+comparable to our three-class macro AUC. (ADR-010)
 
 ## M3 — Frame preparation
 **Q: The proposal feeds 150 frames. Why does the model see only 8?**
@@ -636,3 +760,33 @@ It tests the parts that synthetic data cannot:
 * face boxes;
 * GPU training and latency;
 * alert burden.
+
+## M14 — Documentation, defence guide, LaTeX report
+**Q: How do we know the numbers in your report are the numbers your code produced?**
+No number is typed into the results chapter. `scripts/export_report.py` reads the one-time test
+evaluation and writes LaTeX macros, tables and figures. The report prints `\result{ref/macro_auc}`
+and similar macros. A value the evaluation did not produce prints "[not yet measured]" in red, never a
+guess. A test fails if a decimal number is typed into the results chapter. `export.json` records the
+SHA-256 of every `metrics.json` used and the git revision. (ADR-058)
+
+**Q: Could a pipeline-test number end up in the final report?**
+Only with a red watermark on every page. A synthetic or mock-ED export sets the pipeline-test flag,
+which prints "PIPELINE TEST — NOT RESEARCH RESULTS" in every page header, on the title page and at the
+start of the results chapter. `--research` refuses non-PAHS data. A plain export refuses PAHS reports,
+and mixed sources are refused. (ADR-004, ADR-058)
+
+**Q: Your design decisions are in Markdown, but the report has an appendix of them. Can they disagree?**
+No. Appendix A is generated from `docs/design_decisions.md`, and a test fails while the committed
+appendix differs from it. Another test checks that every ADR cited anywhere in the docs or the report
+exists. (ADR-059)
+
+**Q: Did the report compile?**
+Not yet on the development Mac: it has no TeX installation (ADR-059). Tests check what a build
+depends on (inputs, citations, balanced braces and environments, macro keys). `make report` builds the
+PDF where TeX Live is installed. A first real build is an open item in `PROGRESS.md`.
+
+**Q: Are your references checked?**
+Ip et al. 2024 was verified against the paper (ADR-010). The other bibliography entries are standard
+method papers that the docs cite. They are marked unchecked in `report/references.bib` and must be
+checked against the publisher before submission.
+

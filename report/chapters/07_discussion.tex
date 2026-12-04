@@ -1,0 +1,48 @@
+\chapter{Discussion}\label{ch:discussion}
+
+\section{Interpretation of the results}
+\teamtodo{write once the PAHS evaluation exists. Interpret discrimination and calibration against
+the tier in Section~\ref{sec:res-data}; whether RED sensitivity at $\tau$ held on test; what the
+alert burden would mean for the nurses on shift; what pose added over video alone (ablations);
+which subgroups and activities the errors concentrate in. Quote numbers only through result
+macros.}
+
+\section{Departures from the proposal}
+The implementation departs from the proposal where the proposal was ambiguous or where a choice
+would have biased the results. Each departure is an ADR (Appendix~\ref{app:adr}). The main ones:
+\begin{itemize}
+  \item YOLOv8-pose with 17 COCO keypoints instead of MediaPipe, which outputs 33 landmarks for one
+        person (ADR-002).
+  \item 8 frames per clip instead of 150, matching the pretrained TimeSformer (ADR-003).
+  \item Letterbox instead of resize, to keep body proportions (ADR-012).
+  \item One imbalance correction instead of focal loss, class weights and oversampling together;
+        the threshold sets the operating point (ADR-026, ADR-031).
+  \item A defined consistency term and a multi-class pose loss (ADR-027).
+  \item S3D (I3D family, RGB only) as the 3D-CNN baseline instead of two-stream I3D (ADR-028).
+  \item The pose stream trained from phase 1 rather than added in phase 3 (ADR-032).
+  \item An explicit decision rule with $\tau$ chosen on validation (ADR-008).
+  \item The nurse comparison made on the same patients; the uncited nurse figure of the proposal
+        is not used as a benchmark (ADR-010).
+\end{itemize}
+
+\section{Threats to validity}
+\begin{description}
+  \item[Label validity.] The EMR disposition is a proxy for acuity at arrival and is influenced by
+        what happened after triage, including the nurse's own decision.
+  \item[Sample size.] RED sensitivity is estimated from the RED patients in the test split; the
+        Wilson interval shows how wide that estimate is.
+  \item[Single site and camera.] Appearance, camera angle and the patient mix are specific to PAHS.
+  \item[Temporal drift.] The temporal split tests one later period only; seasonal changes and
+        camera changes need monitoring (\code{docs/sops/model_maintenance.md}).
+  \item[Unvalidated alert settings.] Trend and cooldown values have no validation data (ADR-046).
+  \item[Explanations.] Saliency maps can look plausible without being faithful; the sanity checks
+        reduce but do not remove this risk.
+\end{description}
+
+\section{What blocks clinical deployment}\label{sec:deploy-blockers}
+The prototype is a research instrument. Before any use in care it would need (from
+\code{docs/deployment.md}): authentication of each nurse through the hospital's system, TLS and an
+audit-log retention policy (ADR-049); an anchoring of the audit hash chain outside the server
+(ADR-048); a licensing decision for the AGPL-licensed detector (ADR-023); agreement on alert
+settings with the clinical supervisors and a usability session; prospective validation; and the
+approvals the hospital requires.

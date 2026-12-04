@@ -1,0 +1,48 @@
+\chapter{Literature Review}\label{ch:lit}
+
+\teamtodo{this chapter is the team's: carry over the proposal's literature review (ED triage
+systems and their reliability, under-triage, computer vision in clinical settings, video action
+recognition), with each claim checked against its source. Only the items below have been written
+into the codebase's documentation, and only the first has been verified against the paper by the
+team (ADR-010).}
+
+\section{Video-based prediction in the emergency department}
+Ip et~al.~\cite{ip2024hospitalization} predicted hospital admission from short video clips of
+patients in a United States ED. Their target is binary (admitted or not), the cohort is different
+and the clips were taken at a different point in the visit. They report a video-only AUROC of 0.693
+[0.689--0.696] and 0.678 for a model on triage clinical data. These values are context from another
+cohort and task. They are not a comparison with this project's three-class macro AUC, and they are
+reported in a separate column of the comparison table, never as a macro AUC (ADR-010).
+
+The proposal also mentions a nurse triage AUC of about 0.67. That figure has no citation and is
+not used as a nurse benchmark. The nurse comparison in this report uses the nurse's own triage
+category on the same test patients (Section~\ref{sec:nurse}).
+
+\section{Video understanding}
+Two-stream and 3D convolutional networks (I3D~\cite{carreira2017quo}, S3D~\cite{xie2018rethinking},
+R(2+1)D~\cite{tran2018closer}) learn spatio-temporal features from clips and are commonly
+pretrained on Kinetics~\cite{kay2017kinetics}. TimeSformer~\cite{bertasius2021space} applies a
+vision transformer to video with divided space--time attention.
+\teamtodo{summarise what each paper reports, from the papers.}
+
+\section{Pose estimation and tracking}
+YOLOv8-pose~\cite{jocher2023yolov8} detects people and their 17 COCO keypoints~\cite{lin2014coco}
+in one pass. ByteTrack~\cite{zhang2022bytetrack} associates detections across frames, including
+low-confidence ones, building on SORT~\cite{bewley2016simple}.
+
+\section{Calibration and evaluation of clinical prediction models}
+Modern neural networks tend to be over-confident; temperature scaling~\cite{guo2017calibration} is a
+one-parameter correction. Decision curve analysis~\cite{vickers2006decision} judges whether acting
+on a model is better than treating everyone or no one. DeLong's test~\cite{delong1988comparing}
+compares correlated AUCs.
+
+\section{Explainability}
+Grad-CAM~\cite{selvaraju2017gradcam}, attention rollout~\cite{abnar2020quantifying} and
+gradient-weighted rollout for transformers~\cite{chefer2021generic} produce saliency maps;
+Adebayo et~al.~\cite{adebayo2018sanity} showed that some maps do not depend on the model and
+proposed randomisation checks, which this project runs (Section~\ref{sec:xai}).
+
+\section{Research gap}
+\teamtodo{state the gap in the team's words: no published study of door-entrance video for
+three-level triage in a Nepali ED; no calibrated, nurse-confirmed alerting evaluated against the
+nurse's own triage on the same patients.}

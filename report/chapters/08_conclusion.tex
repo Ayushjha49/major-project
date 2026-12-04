@@ -1,0 +1,31 @@
+\chapter{Conclusion and Future Work}\label{ch:conclusion}
+
+\section{Conclusion}
+The project has built a complete, tested pipeline for video-based triage decision support: arrival
+segmentation, pose extraction, a fused video and pose classifier with calibration and a validated
+alert threshold, live re-scoring, nurse-confirmed alerts with an audit log, and a nurse dashboard.
+The evaluation framework, written before any model, makes every result reproducible and refuses to
+present synthetic or mock data as research results.
+\ifresultsexported\ifpipelinetest
+Research results: \notmeasured.
+\else
+On the PAHS test split the reference model reached a macro AUC of \result{ref/macro_auc} and a RED
+sensitivity of \result{ref/red_sensitivity} (tier: \result{ref/tier}).
+\teamtodo{conclude in the team's words.}
+\fi\else
+Research results: \notmeasured. \teamtodo{conclude once the PAHS evaluation exists.}
+\fi
+
+\section{Future work}
+\begin{itemize}
+  \item Tune segmentation per camera and measure arrival recall and identity switches against
+        hand-marked arrivals.
+  \item Measure memory, epoch time and latency on the lab GPU; meet the 2~s target if needed by
+        speeding up pose extraction first.
+  \item Validate the trend-alert and cooldown settings on labelled serial clips.
+  \item Ablations on real data: person crop vs letterbox, auxiliary loss terms, pose added late,
+        larger pose models for overhead cameras.
+  \item Serve face-blurred explanations on the dashboard.
+  \item Authentication, TLS, audit retention and external anchoring before any clinical use.
+  \item External validation at a second site.
+\end{itemize}

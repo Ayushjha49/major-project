@@ -1,0 +1,19 @@
+\chapter{Ethics, Privacy and Data Handling}\label{app:ethics}
+
+\teamtodo{ethics committee name, approval number and date; consent or waiver procedure as approved.}
+
+The data-handling rules are in \code{docs/sops/data_handling.md}. In summary:
+\begin{itemize}
+  \item Raw footage stays inside approved, access-controlled storage and never enters the code
+        repository. Data folders are separated by source; synthetic and mock data never mix with
+        PAHS data (ADR-004).
+  \item The model sees raw frames because facial cues (pallor, cyanosis) may matter. Anything that
+        leaves the approved storage (figures, dashboard history, exports) has heads blurred from pose
+        keypoints; if a head cannot be located the whole frame is blurred (ADR-014, ADR-022).
+  \item Explanation sheets of non-synthetic data obscure whole frames until exact face blur is
+        available for them (ADR-038).
+  \item Every alert and every nurse decision is stored in an append-only, hash-chained audit log
+        (ADR-048).
+  \item The system is decision support. It never assigns a triage category or dismisses an alert
+        by itself; a named nurse decides (ADR-046).
+\end{itemize}
