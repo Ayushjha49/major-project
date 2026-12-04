@@ -1,0 +1,4 @@
+# Pipeline test on the synthetic deterioration scene (scripts/serve.py --demo). NOT for real footage.
+# Merged over default.yaml. The scene's re-score interval is 3 s (configs/inference/synthetic.yaml).
+overdue_check_s: 1.0
+realtime_replay: true     # the 33 s scene plays at 10 fps, so a dashboard sees it unfold

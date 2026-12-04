@@ -20,8 +20,8 @@ from synthetic data and is a pipeline test only.
 | 8 | `triage/xai` (Grad-CAM, attention rollout, gradient-weighted rollout, pose IG / occlusion, permutation importance, sanity checks) + `explain_run` | ✅ done | +21 tests (210 total) | `modules/xai.md`, ADR-037, 038, `defence_guide.md` |
 | 9 | `triage/capture` + `triage/segmentation` (MOG2 gate, ByteTrack, arrivals, 5 s clipper) | ✅ done — awaiting review | +23 tests (233 total) | `modules/segmentation.md`, ADR-039…042, `defence_guide.md` |
 | 10 | `triage/inference` (engine, re-scoring, alerts that need a nurse, live loop) + latency benchmark | ✅ done — awaiting review | +23 tests (256 total) | `modules/inference.md`, ADR-043…046, `defence_guide.md` |
-| 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | ⏭ next (after review) | — | — |
-| 12 | `dashboard/` (React + TypeScript) | pending | — | — |
+| 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket, overdue timer) | ✅ done — awaiting review | +10 tests (266 total) | `modules/serve.md`, ADR-047…049, `defence_guide.md` |
+| 12 | `dashboard/` (React + TypeScript) | ⏭ next (after review) | — | — |
 | 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | pending | — | — |
 | 14 | Docs completion, defence guide, LaTeX report | pending | — | — |
 
@@ -299,6 +299,43 @@ from synthetic data and is a pipeline test only.
 - Not measured: latency on the lab RTX 3060 (2 s target); the trend rule's and cooldown's
   sensitivity and alert burden (no labelled serial data); anything on real or mock-ED footage.
 
+### 2026-12-04 — M11 server, audit log, WebSocket
+- No new packages (FastAPI, uvicorn, httpx and websockets were already installed with the `serve` extra).
+  `sqlmodel` in that extra is unused: the store uses the standard library `sqlite3` (ADR-048).
+- Built:
+  - `triage/serve`:
+    - `AuditStore`: SQLite; `events` append-only by trigger and hash-chained; `sessions`; `alerts` card
+      state; one data source per file;
+    - `StreamClock` / `ClockedSource`;
+    - WebSocket `Hub` with bounded per-client queues and `gap` messages;
+    - `TriageService`: store before publish, pipeline thread, overdue timer, acknowledgements including
+      alerts from an earlier session;
+    - `create_app`: `/health`, `/queue`, `/alerts`, `/alerts/{id}`, `POST /alerts/{id}/ack`,
+      `/predictions`, `/events`, `/sessions`, `/audit/verify`, `/ws`.
+  - `scripts/serve.py` (`--demo`); `configs/serve/{default,synthetic}.yaml`.
+- **M10 open item closed (ADR-047):** `check_overdue` now runs on a timer (30 s) driven by stream time.
+- **M10 bug found by the M11 gate and fixed (ADR-047):** on a fast replay a track was reported
+  `rescore_overdue` while its next re-score clip waited in the inference queue. `LiveTriage` now caps
+  "now" at the oldest cut-but-unscored clip. The gate fails without the fix and passes with it.
+- **M11 gate (test `test_gate_live_scene_over_websocket_rest_and_audit_log`):** the M10 deterioration scene
+  runs behind the server. Over the WebSocket the client receives:
+  - every prediction;
+  - the `red_threshold` alert, pending;
+  - the REST confirmation by `N07`;
+  - after the stream ends, exactly one `rescore_overdue` from the timer.
+  
+  `seq`s are ordered and unique, and every message is watermarked. The audit log holds exactly the live
+  loop's events, and its chain verifies.
+- Demo under uvicorn (`outputs/serve_demo/20261204-142513/`, synthetic, real-time replay):
+  - 11 clips scored; alert created at t = 21.0 s ("p_RED 0.99 ≥ τ 0.96"), updated at 24–33 s;
+    `rescore_overdue` at t = 38.1 s;
+  - a blank nurse id gave 422, confirmation by N07 gave 200, a second decision gave 409;
+  - `/audit/verify`: ok, 18 events checked; peak RSS 244.7 MB on the Mac M2.
+  
+  Pipeline test, not results.
+- Gate: ruff + mypy clean, **266 tests pass** (10 new in `test_serve.py`; 9.0 s on the Mac M2).
+- Not measured: server load with several cameras or dashboards; behaviour on real or mock-ED streams.
+
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
@@ -329,7 +366,12 @@ from synthetic data and is a pipeline test only.
   If the 2 s target is missed, start with pose (largest stage; ADR-045).
 - Alert settings (trend δ 0.15, 30 min cooldown, margin 0.10) are unvalidated. Agree them with the
   clinical supervisors and measure alert burden on mock-ED (ADR-046).
-- M11 must call `LiveTriage.check_overdue` on a timer (it currently runs only when clips arrive) and
-  persist `TriageEvent`s.
+- **Deployment blocker (ADR-049):** the server has no authentication or TLS (localhost only; the nurse id
+  is self-declared). Per-nurse login through the hospital's system, TLS and an audit-log retention
+  policy are needed before any PAHS use.
+- Audit hash chain is not anchored outside the server (ADR-048): decide on a daily export or printout of
+  the last hash.
+- Serving is one camera pipeline per process. Decide how several entrance cameras are served (M12/M13).
+- `sqlmodel` in the `serve` extra is unused; drop it at the next dependency change.
 - ultralytics 8.4 logs a "'half' is deprecated" warning on every pose call (from the M4 backend passing
   `half=`). It is harmless but noisy in live logs; pass `half` only when true.

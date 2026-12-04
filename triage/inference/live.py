@@ -79,6 +79,7 @@ class LiveTriage:
         self.n_scored = 0
         self._lock = threading.RLock()  # alert state is shared with acknowledgements from other threads
         self._error: BaseException | None = None
+        self._in_flight: dict[str, float] = {}  # clip id → t_end of clips cut but not yet scored
         self._queue: queue.Queue[tuple[ClipSegment, float] | None] | None = None
         self._thread: threading.Thread | None = None
         if threaded:
@@ -104,6 +105,8 @@ class LiveTriage:
         """Segmenter callback. Threaded: enqueue (blocks while the queue is full). Else: score now."""
         if self._error is not None:
             raise RuntimeError("the inference worker failed") from self._error
+        with self._lock:
+            self._in_flight[seg.clip_id] = float(seg.t_end)
         if self._queue is None:
             self.process(seg)
         else:
@@ -137,7 +140,12 @@ class LiveTriage:
     def process(self, seg: ClipSegment, queued_at: float | None = None) -> Prediction:
         # time the clip waited in the queue before scoring began (0 when scored synchronously)
         queue_ms = 0.0 if queued_at is None else 1000 * (time.perf_counter() - queued_at)
-        pred = self.engine.predict(seg)
+        try:
+            pred = self.engine.predict(seg)
+        except BaseException:
+            with self._lock:
+                self._in_flight.pop(seg.clip_id, None)
+            raise
         pred.meta["queue_ms"] = round(queue_ms, 3)
         with self._lock:
             self.n_scored += 1
@@ -148,6 +156,7 @@ class LiveTriage:
             self.predictions.append(pred)
             if len(self.predictions) > self.keep_predictions:
                 self.predictions.pop(0)
+            self._in_flight.pop(seg.clip_id, None)
             st = self.rescorer.update(pred)
             self._record(TriageEvent("prediction", st.last_t, _wall(), st.camera, st.track_id, pred.clip_id,
                                      None, {"p_red": pred.p_red, "flag": pred.alert, "tau": pred.tau,
@@ -159,8 +168,13 @@ class LiveTriage:
         return pred
 
     def check_overdue(self, now_t: float) -> None:
-        """Report tracks whose re-score is overdue (call on a timer when no clips arrive)."""
+        """Report tracks whose re-score is overdue (the M11 server calls this on a timer).
+
+        Clips already cut but still waiting to be scored count as re-assessment in progress: ``now_t`` is
+        capped at the oldest such clip's end, so a scoring backlog never makes a track look overdue."""
         with self._lock:
+            if self._in_flight:
+                now_t = min(now_t, min(self._in_flight.values()))
             for st in self.rescorer.overdue(now_t):
                 pid = self.alerts.pending_by_track.get(st.key)
                 detail = {"last_t": st.last_t, "last_p_red": st.latest.p_red}

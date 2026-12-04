@@ -26,8 +26,8 @@ FrameSource ─► Segmenter ─ arrival clip, then a "rescore" clip every inter
 | `latency.py` | p50 / p95 / max per stage; peak memory; machine info |
 | `synthetic.py` | deterioration scene, `blob_skeleton` pose backend, synthetic posture model (**pipeline tests only**) |
 
-Contracts (`core/types.py`): `Prediction` (existing), new `Alert`, `AlertStatus`, `TriageEvent`. M11 will
-store `TriageEvent`s and serve `Alert`s, using only these types.
+Contracts (`core/types.py`): `Prediction` (existing), new `Alert`, `AlertStatus`, `TriageEvent`. M11 (`docs/modules/serve.md`)
+stores `TriageEvent`s and serves `Alert`s, using only these types.
 
 Config: `configs/inference/default.yaml` (real cameras) and `synthetic.yaml` (demo). The model, T and τ
 come from the run folder, never from this config.
@@ -157,8 +157,9 @@ Related tests elsewhere:
   Measure alert burden on mock-ED.
 * Re-scoring follows one camera's track. A patient who leaves the view, or is re-identified with a
   new ID, is reported as overdue, not followed. Cross-camera re-identification is future work.
-* `rescore_overdue` is checked when clips arrive and at the end of the stream. With no clips at all,
-  M11 should call `check_overdue` on a timer.
+* `rescore_overdue` is checked when clips arrive, at the end of the stream, and (M11) on a timer by the
+  server (ADR-047). Clips cut but not yet scored cap "now", so a scoring backlog is never reported as a
+  missed re-score.
 * `pose_settings_check` compares with the training pose cache only if the training data folder is on
   the inference machine; otherwise it reports `unknown`.
 * The neural pose input assumes a camera rate ≥ 15 fps (the pose sampler's target). A slower camera

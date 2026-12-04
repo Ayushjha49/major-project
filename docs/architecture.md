@@ -21,7 +21,10 @@
    ▼
  inference/         Prediction per clip; per-track rolling re-score every 5 min; alert rules + cooldown
    ▼
- serve/ + dashboard FastAPI (REST + WebSocket) → React: live overlay, queue, alerts (confirm/dismiss), XAI
+ serve/             FastAPI (REST + WebSocket); every event stored first in a SQLite audit log (append-only,
+                    hash-chained), then pushed; overdue re-score check on a timer; acks need a named nurse
+   ▼
+ dashboard/         React: live overlay, queue, alerts (confirm/dismiss), XAI
                     xai/ supplies gradient-weighted rollout (primary), Grad-CAM, rollout and pose attribution on demand
 ```
 
@@ -58,7 +61,7 @@
 | `capture` | video file / live stream | `Frame` iterator (RGB, t, wall time); `FrameBuffer` | core, data (video I/O), OpenCV |
 | `segmentation` | `Frame`s | one 5 s clip per arrival + box sidecar; `ClipSegment`s (`segments.csv`), `segmentation.json` | core, capture, pose (detector backend; torch only when `yolo_pose` is built), scipy, OpenCV |
 | `inference` | `ClipSegment`s (live via `Segmenter` `on_segment`) + a run folder (model, T, τ) | `Prediction` per clip (calibrated, p_RED ≥ τ flag, stage latency); per-track history and trend; `Alert`s needing nurse acknowledgement; `TriageEvent` audit trail; latency benchmark | core, data (video I/O), calibration, models, pose, preprocess, training (shared clip preparation; neural models only), segmentation (live loop) |
-| `serve` | predictions / alerts | REST + WebSocket, SQLite audit log | inference |
+| `serve` | `LiveTriage` (+ frame source, run folder via `inference`) | REST + WebSocket (`TriageEvent`s with `seq`, `Alert` cards, patient queue); SQLite audit log (append-only, hash-chained, one data source per file); overdue timer | core, capture (stream clock wrapper), segmentation (output-location check), inference; FastAPI only in `serve.app` |
 
 `calibration` sits below `training` in the pipeline but has no torch dependency, so `training`
 calls it and the inference engine (M10) reuses it.

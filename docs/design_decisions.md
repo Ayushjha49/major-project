@@ -613,3 +613,87 @@ pose is 2.5–2.6 s of 2.7–3.5 s per clip on the Mac CPU, and 1.07 s of 1.64 s
 **Consequences.** The trend rule and the cooldown values have **no validation data** (no labelled
 serial clips). Their sensitivity and alert burden are **not yet measured**. Agree them with the
 clinical supervisors and measure them on mock-ED before any use.
+
+## ADR-047 Re-score-overdue check on a stream-clock timer; a scoring backlog is not a missed re-score
+**Context.** In M10, `LiveTriage.check_overdue` ran only when a clip was scored and at the end of a
+stream. A camera that goes quiet produces no clips, and that is exactly when a patient is not being
+re-assessed: they left view, the tracker lost them, or the stream stalled. M10 left this as an
+open item.
+**Decision.**
+1. The M11 service runs a timer thread that calls `check_overdue` every `overdue_check_s` (default 30 s,
+   a tenth of the 5 min interval).
+2. "Now" is stream time from `StreamClock`: the newest frame's `t` plus the wall time since that frame
+   arrived. `ClockedSource` ticks it on every frame.
+3. `LiveTriage` records clips that have been cut but not yet scored. `check_overdue` caps "now" at the
+   oldest such clip's end time.
+
+**Why.**
+1. A timer is the only way to notice the *absence* of clips.
+2. Stream time keeps the M10 semantics and tests reproducible. Extrapolating with wall time keeps the
+   clock running when frames stop: a stalled camera must not freeze the check.
+3. The M11 gate showed that, on a fast replay, a track was reported overdue while its next re-score
+   clip waited in the inference queue. A clip in the queue means re-assessment is under way, so
+   reporting it as missed would be a false alarm. The gate now asserts a single overdue report, after
+   the stream ends, and fails without the fix.
+
+**Consequences.** Overdue reports can be up to `overdue_check_s` late (30 s against a 7.5 min limit).
+The `Rescorer` already reports each track once until it is scored again, so the timer adds no
+repeated events.
+
+## ADR-048 Audit log: standard-library SQLite, append-only by trigger, hash-chained, one source per file
+**Context.** M10 wrote `events.jsonl`. A clinical decision-support tool needs a record that can be
+queried, that shows who decided what and when, and where later edits are detectable.
+**Decision.**
+1. `AuditStore` uses Python's `sqlite3` (no ORM; the `sqlmodel` dependency in the `serve` extra is
+   unused).
+2. Tables:
+   - `events`: append-only, with triggers that abort UPDATE and DELETE;
+   - `sessions`;
+   - `alerts`: the latest state of each card, a view over the events;
+   - `meta`: the file's data source.
+3. Each event row stores `sha256(previous hash + canonical row)`. `/audit/verify` recomputes the
+   chain.
+4. Each event is committed (WAL, `synchronous=FULL`) **before** it is published. If the write fails,
+   the inference worker stops.
+5. One data source per file (`AuditSourceError`). The database sits in the live output folder, which
+   segmentation already checks. `events.jsonl` is still written.
+
+**Why.**
+1. SQLite is one file with no server process and transactional writes; one site and a few events
+   per minute need nothing more. An ORM would add a dependency and memory for six queries.
+2. Triggers stop accidental edits.
+3. The hash chain shows deliberate ones (tested by dropping the trigger and editing a row).
+4. Publishing only what is stored means a nurse never sees an alert that is not on record.
+5. Separate sources follow ADR-004.
+
+**Consequences.**
+- Tamper-*evident*, not tamper-proof: anyone with write access to the file can rebuild the whole
+  chain. Anchoring the last hash outside the server is **not yet done**.
+- One writer connection behind a lock is enough at this event rate. It has not been measured with
+  several cameras.
+
+## ADR-049 Serving: localhost without authentication in M11; bounded WebSocket queues; pending alerts survive restarts
+**Decision.**
+1. FastAPI with one `TriageService` per camera pipeline. The server binds to `127.0.0.1` by default.
+   The nurse id comes from the acknowledgement request (no login yet).
+2. WebSocket messages carry the audit `seq`. Each client has its own bounded queue. A client that
+   falls behind gets one `gap` message and catches up with `/events?after=`.
+3. Alert cards that were pending in an earlier session (after a restart or crash) are served with
+   their `session_id`. A nurse acknowledges them in the same way, and the event records
+   `previous_session`.
+4. Acknowledgement errors map to HTTP: no or blank nurse id → 422, unknown → 404, already decided →
+   409.
+
+**Why.**
+1. Authentication belongs to the hospital's identity system, which we cannot access before deployment
+   talks. Binding to localhost prevents accidental exposure meanwhile.
+2. A frozen browser tab must not grow server memory. Nothing is lost, because the log is the source
+   of truth.
+3. Losing a pending alert because the server restarted would mean the software decided that the
+   patient was fine (ADR-046).
+4. 409 makes "someone already decided" visible to the second nurse instead of silently overwriting
+   the decision.
+
+**Consequences.** **Not deployable on a hospital network as is.** Before any PAHS use it needs
+per-nurse authentication, TLS and an agreed retention policy for the audit log. Multi-camera serving
+is one process per camera for now.
