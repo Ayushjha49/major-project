@@ -1,0 +1,51 @@
+# Entrance segmentation (triage.segmentation). See docs/modules/segmentation.md.
+# Values marked "tune on mock-ED" are starting points, not measured for the PAHS entrance.
+camera: entry
+stride: 1                      # run detector + tracker on every n-th frame (clips keep every frame)
+buffer_s: 3.0                  # rolling buffer: must cover pre_roll_s + confirmation delay
+capture:
+  name: file                   # file | stream | array
+  max_side: null               # e.g. 960 to shrink 1080p frames at capture (memory); null = native
+motion:                        # MOG2 gate (ADR-039)
+  roi: [0.0, 0.0, 1.0, 1.0]    # normalised x0 y0 x1 y1 watched for motion (tune on mock-ED)
+  scale_width: 320
+  history: 500
+  var_threshold: 16
+  detect_shadows: true         # shadows count as background
+  learning_rate: -1            # -1 = OpenCV automatic (1 / history)
+  min_fg_frac: 0.002           # share of ROI pixels moving to count as motion (tune on mock-ED)
+  open_frames: 2
+  hold_s: 2.0
+  warmup_frames: 30
+  morph_kernel: 3
+  global_change_frac: 0.5      # counted as a lighting change, for the report
+detector:
+  name: yolo_pose              # yolo_pose | motion_blobs (pipeline test) | scripted (tests)
+  conf: 0.1                    # = track_low_thresh, so ByteTrack's second stage gets low-score boxes (ADR-041)
+  backend:
+    name: yolo
+    weights: weights/yolov8n-pose.pt
+    imgsz: 640
+    iou: 0.7
+    device: auto
+    half: false
+    max_det: 20
+    allow_download: false
+tracker:                       # ByteTrack, paper defaults (Zhang et al. 2022) (ADR-040)
+  name: bytetrack
+  track_high_thresh: 0.5
+  track_low_thresh: 0.1
+  new_track_thresh: 0.6
+  match_thresh: 0.8
+  track_buffer_s: 2.0          # lost tracks kept this long (tune on mock-ED)
+  fuse_score: true
+entry:
+  polygon: [[0, 0], [1, 0], [1, 1], [0, 1]]   # entrance zone, normalised; draw per camera (tune on mock-ED)
+  anchor: bottom_center
+  min_track_frames: 3
+clip:
+  length_s: 5.0
+  pre_roll_s: 1.0
+  format: mp4
+  interp_max_gap: 1            # set to >= stride - 1
+  min_coverage: 0.5            # below this the clip is flagged low_coverage (kept)

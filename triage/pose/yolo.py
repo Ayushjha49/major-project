@@ -11,6 +11,9 @@ Details that matter:
   confidence (0.586 vs 0.616).
 * ultralytics' anonymous usage analytics (``settings['sync']``) are switched off on load:
   this code runs next to hospital data.
+* ultralytics' automatic ``pip install`` of missing packages is switched off (``YOLO_AUTOINSTALL``,
+  unless already set): in M9 importing its tracker silently installed ``lap`` into the environment
+  (ADR-040). Missing packages must fail loudly, not change the environment.
 * Weights are loaded from a local path and their SHA-256 is recorded in every extraction's
   provenance, so a cache can always be traced to the exact model.
 """
@@ -18,6 +21,7 @@ Details that matter:
 from __future__ import annotations
 
 import hashlib
+import os
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -29,6 +33,7 @@ from triage.core.paths import PROJECT_ROOT
 from triage.pose.base import POSE_BACKENDS, Detection
 
 log = get_logger(__name__)
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")  # read when ultralytics is first imported
 
 
 def resolve_device(device: str = "auto") -> str:

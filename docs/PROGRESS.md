@@ -17,9 +17,9 @@ from synthetic data and is a pipeline test only.
 | 5 | `triage/models` + `triage/losses` (pose encoder, TimeSformer, fusion, S3D/R(2+1)D, classical baselines, focal/composite losses) | ✅ done | +37 tests (164 total) | `modules/models.md`, `modules/losses.md`, ADR-024…030, `defence_guide.md` |
 | 6 | `triage/training` + `triage/calibration` (phased training, checkpoints/resume, imbalance guard, temperature scaling, RED threshold τ) | ✅ done | +19 tests (183 total) | `modules/training.md`, `modules/calibration.md`, ADR-031…034, `defence_guide.md` |
 | 7 | `triage/experiments`: end-to-end synthetic run (`make smoke`), one-time test evaluation (ledger), model comparison | ✅ done | +6 tests (189 total) | `modules/experiments.md`, ADR-035, 036, `defence_guide.md` |
-| 8 | `triage/xai` (Grad-CAM, attention rollout, gradient-weighted rollout, pose IG / occlusion, permutation importance, sanity checks) + `explain_run` | ✅ done — awaiting review | +21 tests (210 total) | `modules/xai.md`, ADR-037, 038, `defence_guide.md` |
-| 9 | `triage/segmentation` + `triage/capture` (MOG2, ByteTrack, clipper) | ⏭ next (after review) | — | — |
-| 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | pending | — | — |
+| 8 | `triage/xai` (Grad-CAM, attention rollout, gradient-weighted rollout, pose IG / occlusion, permutation importance, sanity checks) + `explain_run` | ✅ done | +21 tests (210 total) | `modules/xai.md`, ADR-037, 038, `defence_guide.md` |
+| 9 | `triage/capture` + `triage/segmentation` (MOG2 gate, ByteTrack, arrivals, 5 s clipper) | ✅ done — awaiting review | +23 tests (233 total) | `modules/segmentation.md`, ADR-039…042, `defence_guide.md` |
+| 10 | `triage/inference` (engine, re-scoring, alerts) + latency benchmark | ⏭ next (after review) | — | — |
 | 11 | `triage/serve` (FastAPI, SQLite audit log, WebSocket) | pending | — | — |
 | 12 | `dashboard/` (React + TypeScript) | pending | — | — |
 | 13 | GPU server runbook, Docker, phase 1–3 training configs, CVAT import | pending | — | — |
@@ -204,6 +204,44 @@ from synthetic data and is a pipeline test only.
 - Not measured: explanation behaviour on the pretrained TimeSformer and on real footage; face
   blur placed exactly in the letterboxed frames (M10).
 
+### 2026-12-04 — M9 entrance segmentation
+- No new project packages (uses OpenCV and scipy, already installed). **Environment incident:** importing
+  `ultralytics.trackers` made ultralytics auto-install `lap` 0.5.14 into `.venv` without asking.
+  It was used once for the reference check below, then removed (`uv pip uninstall lap`). The pose
+  backend now sets `YOLO_AUTOINSTALL=false` (ADR-040).
+- Built:
+  - `ClipSegment` contract in `core.types`.
+  - `triage/capture`: `Frame`, sources `file` / `stream` (RTSP / webcam, reconnects, credentials
+    masked in provenance) / `array`, `FrameBuffer`.
+  - `triage/segmentation`:
+    - `MotionGate` (MOG2; skips the detector only when nobody is tracked, ADR-039);
+    - detectors `yolo_pose` (confidence 0.1, ADR-041), `motion_blobs` and `scripted` (pipeline test);
+    - our own ByteTrack (Kalman filter, two-stage association, scipy matching, ADR-040);
+    - `EntryZone` and `ClipRecorder` (5 s clip, 1 s pre-roll, streamed mp4 and box sidecar, ADR-042);
+    - `Segmenter` with `segments.csv`, `segmentation.json` and the source-location guard;
+    - synthetic entrance scenes with truth.
+  - `scripts/segment.py` (file / stream / `--demo`), `scripts/check_bytetrack_reference.py`;
+    `configs/segmentation/{default,synthetic}.yaml`.
+- **M9 gate (synthetic fixture, test `test_gate_fixture_entries_clips_and_stable_ids`):** 2 people
+  walk in, 1 appears inside and crosses one of them, then the lights switch on. Result: exactly 2
+  arrivals → 2 clips of 50 frames (5 s at 10 fps); entry within 2 frames of the truth; every clip box
+  on the correct person (no ID switch through the crossing); the lighting change caused no arrival.
+- **Reference check, measured** (`outputs/segmentation_checks/20261204-122800/`, synthetic detections,
+  20 scenarios): our ByteTrack and ultralytics 8.4.226's `BYTETracker` output the same 6,531
+  detections, and their IDs map one-to-one in every scenario. In 8 of 20 scenarios both give more IDs
+  than people (crossings, no appearance model).
+- Bugs found and fixed:
+  - the test-only blob detector absorbed people into the background (OpenCV's automatic learning
+    rate is high in the first frames) → fixed slow rate;
+  - mypy found `cv2.resize(..., cv2.INTER_AREA)` passed positionally into `dst`, so the gate's
+    interpolation setting was ignored → keyword argument.
+- Demo `scripts/segment.py --demo` (`outputs/segmentation_demo/20261204-122808/`): 2 synthetic
+  arrivals → 2 clips; contact sheet checked visually (pre-roll empty, boxes on the arriving person).
+- Gate: ruff + mypy clean, **233 tests pass** (23 new: 19 segmentation including 1 with the real
+  YOLO weights, 4 capture).
+- Not measured: detection rate, ID switches, arrival recall/precision, the gate's compute saving
+  and latency on real or mock-ED entrance footage.
+
 ## Open items / risks
 - TimeSformer fine-tuning memory on the lab GPU is not yet measured; `gradient_checkpointing` is
   available if needed.
@@ -223,5 +261,9 @@ from synthetic data and is a pipeline test only.
   (config change).
 - `person_crop` vs `letterbox` is an ablation to run on real data (ADR-012).
 - Defence guide: backfill questions for ADR-001…010 (still open).
+- Segmentation (M9) settings are not tuned for any real camera. On the first mock-ED recordings:
+  draw the entrance polygon and ROI for each camera; check `min_fg_frac`, `track_buffer_s` and
+  `stride`; then measure arrival recall/precision, ID switches and `detector_call_share` against
+  hand-marked arrivals.
 - XAI sheets obscure whole frames for non-synthetic data until M10 provides frame indices and
   letterbox geometry for exact face blur (ADR-038).

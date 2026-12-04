@@ -42,7 +42,11 @@ supervisors before training.*
 1. Inspect the delivered export: video layout (continuous recordings or pre-cut clips?), EMR
    fields, id linkage, timestamps, time zone.
 2. Write `triage/data/sources/pahs.py` with `@SOURCES.register("pahs") def build_manifest(root, **kw)`.
-   If recordings are continuous, use `triage.segmentation` to cut clips (Milestone 9).
+   If recordings are continuous, cut clips with `scripts/segment.py --source pahs --start-time <ISO>`
+   (`triage.segmentation`, M9). It writes `segments.csv` (`ClipSegment`: `video_path`, `t_start`,
+   `t_end`, `camera`, `wall_start`, `entry_frame`, box sidecar) without patient ids or labels; the
+   adapter links each clip to an EMR record by camera and arrival time. Draw the entrance polygon
+   for each camera first (`configs/segmentation/`).
 3. Fill in `configs/data/pahs.yaml` (`build:` kwargs, `label_map`, split strategy `temporal`).
 4. Run `validate_manifest` and resolve every error. Read every warning.
 5. Run `scripts/extract_pose.py` to fill `pose_path`.

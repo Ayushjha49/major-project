@@ -1,0 +1,11 @@
+# Pipeline test on a synthetic entrance scene: no weights needed. NOT for real footage.
+defaults_from: default         # documentation only; scripts/segment.py merges this over default.yaml
+motion:
+  warmup_frames: 10
+  hold_s: 1.0
+detector:
+  name: motion_blobs
+  min_area_frac: 0.004
+  max_area_frac: 0.5
+entry:
+  polygon: [[0, 0], [0.3, 0], [0.3, 1], [0, 1]]   # left edge is the "door"

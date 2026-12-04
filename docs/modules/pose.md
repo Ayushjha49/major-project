@@ -49,7 +49,7 @@ A clip from the ED contains several people (patient, relatives, staff). The mode
 | Strategy | Rule | When |
 |---|---|---|
 | `iou_track` (default) | Link detections into tracks, keep the track present in most frames (ties → larger mean area) | Offline clips with no tracker ID |
-| `target_box` | Per frame, the detection with highest IoU to a given box | M9 onwards: the ByteTrack box of the patient |
+| `target_box` | Per frame, the detection with highest IoU to a given box | M9 onwards: the ByteTrack box of the patient, from the clip's `<clip_id>.boxes.npz` (`segmentation.load_clip_boxes`) |
 | `largest` | Largest box per frame | Baseline / debugging |
 | `most_confident` | Highest score per frame | Baseline |
 | `center` | Closest to the frame centre | Fixed close-up cameras |
