@@ -418,3 +418,63 @@ model fitted on synthetic data. The test checks four things: the score rises acr
 alert card appears, it stays pending to the end, and only a named nurse can close it. A control scene
 without the slump raises nothing. This tests the software, not clinical skill.
 
+
+## M11 — Server, audit log, WebSocket
+
+**Q: What does the server add to the live loop?**
+Three things. (1) An HTTP API and a WebSocket, so a dashboard can show the patient queue and alert
+cards as they happen, and nurses can confirm or dismiss alerts. (2) A SQLite audit log of every
+event: each score, each alert decision including suppressions, each acknowledgement, each overdue
+re-score. (3) A timer that checks for overdue re-scores even when no clips arrive. The server
+records and relays; it never closes an alert itself. (ADR-047…049)
+
+**Q: Why was a timer needed for overdue re-scores?**
+Before M11 the check ran only when a clip arrived. When a patient leaves the camera's view or the
+camera stalls, no clip arrives, and that is exactly the situation the check is for. The timer runs
+every 30 s on a stream clock. The clock keeps running when frames stop. (ADR-047)
+
+**Q: Could the timer raise false "not re-assessed" warnings?**
+Our gate test found one way: on a fast replay, clips waited in the scoring queue while the clock moved
+on, and a patient was reported overdue although their re-score clip was already cut. Clips that are
+cut but not yet scored now count as re-assessment in progress. The test asserts exactly one overdue
+report, after the stream ends, and it fails without the fix. (ADR-047)
+
+**Q: How do you know the audit log was not edited afterwards?**
+The database refuses updates and deletions of events (SQLite triggers). Each row also carries a
+SHA-256 hash of its content and of the previous row's hash. If someone removes the triggers and
+changes a row, `/audit/verify` reports the first row that no longer matches. We tested exactly that.
+The limit: someone with full write access could recompute the whole chain. To prevent that, the last
+hash must be anchored outside the server, which is not yet done. (ADR-048)
+
+**Q: Why SQLite and not PostgreSQL?**
+One site, one or a few cameras, and a few events per minute. SQLite is a single file with
+transactional writes and no server to run or secure. Every event is on disk before any dashboard sees
+it. If several sites or many cameras are ever needed, the store's interface is small enough to move
+to PostgreSQL. (ADR-048)
+
+**Q: What happens to a pending alert if the server crashes?**
+It stays pending. Each card's latest state is stored. After a restart the alert is still listed
+(with the session it came from) and sent to every dashboard that connects. A nurse acknowledges it
+as usual, and the record notes that it came from the previous session. A crash must not be the thing
+that decides a patient is fine. (ADR-049)
+
+**Q: Two nurses click "confirm" and "dismiss" at the same time. What is recorded?**
+The first decision wins. Acknowledgements are serialised, and the second gets HTTP 409 "already
+confirmed by N07", so the second nurse sees who decided. Only the decision that succeeded is logged;
+the refused one changes nothing. (ADR-049)
+
+**Q: Can a slow or frozen dashboard slow down or crash the server?**
+No. Each WebSocket client has a bounded queue. If it fills, the backlog is dropped and the client
+gets one "gap" message with the last event number it received. It then fetches the missing events
+over REST. Nothing is lost, because every event is in the database before it is sent.
+
+**Q: Who is allowed to acknowledge an alert?**
+In M11, anyone who can reach the server, which by default listens only on the local machine. The
+nurse ID is typed in, not verified. That is acceptable for pipeline tests and not acceptable in the
+hospital. Before any PAHS use we need per-nurse login through the hospital's system, plus TLS. We
+list this as a deployment blocker. (ADR-049)
+
+**Q: Is any of this evidence that the system works clinically?**
+No. M11 is software plumbing, tested on a synthetic scene with a pipeline-test model. Every response
+carries the "PIPELINE TEST — NOT RESEARCH RESULTS" watermark, and the server refuses to run a non-PAHS
+model on a PAHS stream.

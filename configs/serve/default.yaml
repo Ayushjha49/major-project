@@ -1,0 +1,8 @@
+# Serving (triage.serve). See docs/modules/serve.md. The live loop itself is configured by configs/inference/.
+host: 127.0.0.1           # localhost only: M11 has no authentication (ADR-049). Never expose on a hospital network
+port: 8000
+db_name: audit.sqlite     # in the live output folder, next to events.jsonl; one data source per file (ADR-048)
+overdue_check_s: 30       # timer for re-score-overdue checks (a tenth of the 5 min interval; M10 open item)
+ws_queue: 256             # messages buffered per WebSocket client; a slower client gets a "gap" and re-reads REST
+max_page: 500             # largest page of /events, /alerts, /predictions (bounded responses, bounded memory)
+realtime_replay: false    # pace a recording at its fps (live cameras are paced by the camera)
