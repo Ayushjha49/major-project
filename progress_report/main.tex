@@ -1,0 +1,52 @@
+% =============================================================================================
+%  Video-Based AI Triage for Emergency Departments in Nepal --- BE Major Project PROGRESS REPORT
+%  Compile on Overleaf with pdfLaTeX (Menu -> Compiler -> pdfLaTeX), main document: main.tex.
+%  Items the team must fill in print in blue as [TEAM: ...]; see README.md.
+% =============================================================================================
+\documentclass[12pt,a4paper]{article}
+\input{preamble}
+
+\begin{document}
+
+% ------------------------------------------------------------------------- front matter
+\input{frontmatter/title}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+\input{frontmatter/abstract}
+
+\clearpage
+\renewcommand{\contentsname}{Table of Contents}
+\tableofcontents
+
+\clearpage
+\listoffigures
+
+\clearpage
+\listoftables
+
+\clearpage
+\input{frontmatter/abbreviations}
+
+% ------------------------------------------------------------------------- main body
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{sections/01_introduction}
+\input{sections/02_literature_review}
+\input{sections/03_methodology}
+\input{sections/04_work_completed}
+\input{sections/05_verification}
+\input{sections/06_deviations}
+\input{sections/07_problems}
+\input{sections/08_remaining_work}
+\input{sections/09_conclusion}
+
+% ------------------------------------------------------------------------- references
+\clearpage
+\addcontentsline{toc}{section}{References}
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,51 @@
+\section{Problems Encountered and Solutions}\label{sec:problems}
+
+\subsection{Project-Level Problems}
+\begin{enumerate}
+  \item \textbf{No hospital data yet.} The ethics review has not concluded
+        (\teamtodo{current status of the NHRC/IRC application}). \emph{Response:} the proposal's
+        contingency plan was activated. All software was built and tested on synthetic data with exact
+        ground truth, and the mock-ED recording and annotation procedure was prepared, so that training
+        can start as soon as footage exists.
+  \item \textbf{No mock-ED footage yet.} The campus recordings have not been made, so segmentation,
+        pose quality and face blur have not been checked on a real camera, and the first training run on
+        the lab GPU (the M13 gate) is waiting. \emph{Response:} the recording and annotation SOP and the
+        CVAT importer are ready; recording is the next task (Section~\ref{sec:remaining}).
+  \item \textbf{Risk of presenting test numbers as results.} With synthetic and mock data in the same
+        code base, a pipeline-test number could be reported by mistake. \emph{Response:} a provenance
+        guard watermarks every non-PAHS output and refuses research-mode evaluation on such data; the
+        test split can be evaluated only once per model; and report numbers can only come from the
+        exporter.
+  \item \textbf{Licensing.} YOLOv8 (Ultralytics) is licensed under AGPL-3.0. It is acceptable for an
+        academic project, but a hospital deployment would require releasing the application under the
+        same licence, buying a commercial licence, or switching to a permissively licensed pose model.
+        The pose backend is replaceable by configuration (ADR-023).
+\end{enumerate}
+
+\subsection{Technical Problems Found by Tests and Checks}
+Several defects were found by the tests or by checks on known inputs, and fixed before they could
+affect any result:
+\begin{enumerate}
+  \item \textbf{Hidden package installation.} Importing the Ultralytics tracker silently installed an
+        extra package into the project environment. The project now uses its own ByteTrack, verified to
+        give identical output to the reference (Section~\ref{sec:tracker-check}), and automatic
+        installation is switched off (ADR-040).
+  \item \textbf{TimeSformer frame count.} Running TimeSformer with a frame count different from its
+        checkpoint gave no error but split the attention tokens wrongly. Found while building the
+        explanation methods; fixed, with a regression test against a native model (ADR-037).
+  \item \textbf{Pose speed doubled.} Pose features used the video frame rate (30~FPS) for keypoints
+        sampled at 15~FPS, which doubled speeds and halved cadence. Fixed before any pose features were
+        used in a run (ADR-043).
+  \item \textbf{Overconfident confidence interval.} With 3 RED test cases all detected, the bootstrap
+        interval for sensitivity was [1, 1] and the report claimed the target was met. The status now
+        uses the wider of the bootstrap and Wilson intervals (3/3 gives [0.44, 1]) (ADR-036).
+  \item \textbf{Dashboard class differed from the evaluated rule.} The class shown to nurses was the
+        argmax, not the validated threshold rule, so a flagged patient could appear GREEN. Fixed
+        (ADR-051).
+  \item \textbf{False ``not re-assessed'' reports.} On a fast replay, a patient whose next clip was still
+        waiting to be scored was reported as overdue. Fixed (ADR-047).
+  \item \textbf{Imbalance settings stacked.} The first version of the imbalance guard let the proposal's
+        own combination of class weights and oversampling through. Fixed (ADR-031).
+  \item \textbf{Library conflict.} XGBoost and PyTorch crashed in one process; replaced by scikit-learn
+        gradient boosting (ADR-030).
+\end{enumerate}

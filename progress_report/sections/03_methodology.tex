@@ -1,0 +1,332 @@
+\section{Methodology (as Implemented)}\label{sec:method}
+
+This section describes the method as it now stands in the implementation. Where it differs from the
+proposal, the change is marked \textit{(changed)} and explained in Section~\ref{sec:deviations}.
+Each decision is recorded as a numbered Architecture Decision Record (ADR) in the project
+repository; ADR numbers are given in brackets.
+
+\subsection{Project Approach}\label{sec:approach}
+The study design is unchanged: a prospective observational study at the PAHS ED (about 40,000 visits
+a year), with retrospective model training and prospective shadow validation. The model is decision
+support only: an alert is a suggestion that a named nurse confirms or dismisses.
+
+The proposal anticipated that NHRC/IRC review could take three to six months and planned to proceed,
+if hospital data were delayed, with a mock-ED dataset and public data to build and validate the full
+pipeline. That contingency is in effect. In practice the work was reordered as follows:
+\begin{enumerate}
+  \item \textbf{Build every software component first}, including the parts scheduled for later
+        months (dashboard, server, explainability, evaluation), and test each one on
+        \emph{synthetic} data whose ground truth is known exactly.
+  \item \textbf{Prepare for real footage}: an annotation procedure and importer for mock-ED
+        recordings, and a reproducible training setup for the lab GPU server.
+  \item \textbf{Keep data sources strictly separate}, so that synthetic or mock-ED numbers can never be
+        reported as research results (Section~\ref{sec:provenance}).
+\end{enumerate}
+
+\subsection{System Architecture}
+Figure~\ref{fig:arch} shows the system as implemented. Each box is a separate software module with a
+defined input and output contract; a module may only use modules above it and only through shared
+data types, so components (data sources, backbones, pose backends, losses) can be swapped by
+configuration without editing the code that calls them.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  stage/.style={draw=#1!70!black, fill=#1!10, rounded corners=3pt, align=center,
+                text width=4.6cm, minimum height=1.25cm, inner sep=3pt},
+  stage/.default=blue,
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!65},
+  note/.style={font=\sffamily\scriptsize, text=black!70, align=center}
+]
+% left column: input side
+\node[stage] (cap) {\textbf{1. Capture}\\ file / RTSP stream / webcam\\ 1080p, 30 FPS; rolling 3 s buffer};
+\node[stage, below=0.55cm of cap] (seg) {\textbf{2. Arrival segmentation}\\ MOG2 motion gate $\rightarrow$
+      YOLOv8n-pose boxes $\rightarrow$ ByteTrack IDs $\rightarrow$ 5 s clip per arrival (1 s pre-roll)};
+\node[stage, below=0.55cm of seg] (pre) {\textbf{3. Preprocessing}\\ video: 8 frames, letterbox 224$\times$224,
+      checkpoint mean/std\\ pose: 15 FPS};
+\node[stage, below=0.55cm of pre] (pose) {\textbf{4. Pose extraction}\\ YOLOv8n-pose, 17 COCO keypoints,
+      one tracked subject, body-normalised};
+% centre: model, vertically centred between stages 2 and 4
+\node[stage=violet, minimum height=6.4cm, text width=4.4cm] (model)
+     at ($(seg.east)!0.5!(pose.east) + (3.55cm,0)$)
+     {\textbf{5. Triage model}\\[3pt] TimeSformer (K400)\\ video CLS token, 768-d\\[3pt] $\oplus$\\[3pt]
+      Pose encoder (MLP + velocities)\\ 64-d\\[3pt] $\downarrow$\\ fusion head $\rightarrow$ 3 logits\\
+      (+ auxiliary pose head)};
+% right column: decision side
+\node[stage=teal, anchor=north west] (cal) at ($(model.north east) + (1.1cm,0)$)
+     {\textbf{6. Calibration}\\ temperature $T$ and RED threshold $\tau$, both fitted on validation};
+\node[stage=teal, below=0.55cm of cal] (inf) {\textbf{7. Inference \& re-scoring}\\ prediction per clip;
+      re-score every 5 min; alert rules};
+\node[stage=teal, below=0.55cm of inf] (srv) {\textbf{8. Server \& audit log}\\ FastAPI REST + WebSocket;
+      append-only, hash-chained SQLite};
+\node[stage=red, below=0.55cm of srv] (dash) {\textbf{9. Nurse dashboard (React)}\\ queue, pending alerts,
+      not-re-assessed list;\\ \textbf{nurse confirms / dismisses}};
+% arrows
+\draw[arr] (cap) -- (seg);
+\draw[arr] (seg) -- (pre);
+\draw[arr] (pre) -- (pose);
+\draw[arr] (pre.east) -- (model.west |- pre.east);
+\draw[arr] (pose.east) -- (model.west |- pose.east);
+\draw[arr] (model.east |- cal.west) -- (cal.west);
+\draw[arr] (cal) -- (inf);
+\draw[arr] (inf) -- (srv);
+\draw[arr] (srv) -- (dash);
+% offline band, placed below whichever column ends lower
+\path let \p1 = (pose.south west), \p2 = (dash.south) in
+  node[stage=gray, text width=15.6cm, minimum height=1.0cm, anchor=north west] (offline)
+  at (\x1, {min(\y1,\y2) - 0.8cm})
+  {\textbf{Offline (research view):} data adapters $\rightarrow$ validated manifest $\rightarrow$
+   patient-level split $\rightarrow$ phased training $\rightarrow$ calibration on validation
+   $\rightarrow$ one-time test evaluation $\rightarrow$ explanations (Grad-CAM, attention rollout,
+   gradient-weighted rollout, pose attributions)};
+\node[note, anchor=north] at ($(offline.south)+(0,-0.1)$)
+  {Re-scoring: while a patient stays in view, stage 2 cuts a new clip of the same track every 5 minutes.};
+\end{tikzpicture}}
+\caption{System architecture as implemented (runtime view above, offline research view below).}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Pipeline Stages}\label{sec:stages}
+\paragraph{Stage 1 -- Capture.}
+Frames are read from a recorded file, an RTSP stream (with automatic reconnection and masked
+credentials) or a webcam. A rolling 3-second buffer keeps the frames before an arrival so that the
+clip can include the patient walking in.
+
+\paragraph{Stage 2 -- Arrival segmentation} \textit{(changed)}.
+The proposal used MOG2 background subtraction to detect arrivals. Background subtraction cannot follow
+one person among several, and a person who stops moving fades into the background model. MOG2 is
+therefore used as a \emph{gate}: it skips the person detector only while the scene is empty and nobody
+is being tracked (ADR-039). Persons are detected by YOLOv8n-pose and followed by ByteTrack
+\cite{zhang2022bytetrack}, which we implemented in the project and checked against the Ultralytics
+implementation (ADR-040; Section~\ref{sec:tracker-check}). An \emph{arrival} is a confirmed track whose
+first position lies inside a per-camera entrance polygon. Its clip starts 1~s before the first
+detection and lasts exactly 5~s; the tracked person's box in every frame is saved beside the clip
+(ADR-042).
+
+\paragraph{Stage 3 -- Preprocessing} \textit{(changed)}.
+The proposal fed all $T=150$ frames of a 5-second clip to TimeSformer. The public TimeSformer
+checkpoint is pretrained on 8 frames, and each frame adds 196 tokens to the attention, so 150 frames
+would not match the pretrained time embeddings and would not fit a 12~GB GPU. The video stream now
+samples \textbf{8 frames} uniformly over the clip (16 configurable), and the pose stream uses the
+denser 15~FPS sequence, which is cheap (ADR-003). CCTV frames are 16:9; instead of squashing them to
+224$\times$224, which distorts body proportions, frames are letterboxed (a person crop is available
+for comparison, ADR-012). Normalisation statistics are read from the checkpoint itself (ADR-013,
+ADR-024). Faces are blurred in anything exported from secure storage, using head boxes derived from
+pose keypoints (ADR-014); the model input is not blurred.
+
+\paragraph{Stage 4 -- Pose extraction} \textit{(changed)}.
+The proposal named MediaPipe with 17 keypoints, but MediaPipe Pose outputs 33 landmarks for a single
+person. YOLOv8n-pose \cite{jocher2023yolov8} gives multi-person boxes and the 17 COCO keypoints
+\cite{lin2014coco} in one pass, so it serves as both detector and pose model (ADR-002, ADR-016). Each
+frame gives $(x, y, \text{confidence}) \times 17 = 51$ values. Keypoints are centred on the hips and
+divided by one torso length per clip, so the shrinking of the torso during a collapse stays visible
+(ADR-019). Named clip features (trunk angle, lying fraction, hip drop, speed, sway, cadence, etc.)
+are also computed for the interpretable baselines; values that cannot be computed are left missing,
+never set to zero (ADR-020).
+
+\paragraph{Stage 5 -- Triage model.}
+\texttt{TriageNet} combines the TimeSformer video classification token (768-d) with a 64-d pose
+encoding and outputs three class logits plus an auxiliary pose-only head. The pose encoder adds
+joint velocities to each frame before pooling, because pooling alone cannot tell standing up from
+collapsing (ADR-025). Pose-only, video-only and fused variants are the same network with streams
+switched on or off by configuration, so ablations differ only in configuration (ADR-029). Class
+indices are fixed in order of severity: GREEN = 0, YELLOW = 1, RED = 2 (ADR-001).
+
+\paragraph{Stage 6 -- Calibration and decision rule.}
+Temperature scaling \cite{guo2017calibration} fits one parameter $T$ on the validation split:
+\begin{equation}
+  \hat{p}_{\text{cal}} = \operatorname{softmax}\!\left(\frac{\mathbf{z}}{T}\right),
+\end{equation}
+where $\mathbf{z}$ is the logit vector. The proposal alerts when $\hat p_{\text{RED}} > \tau$ but did not
+say how the class is chosen otherwise; with a 5\% prevalence, the argmax under-calls RED. The decision
+rule is (ADR-008):
+\begin{equation}
+  \hat{y} = \begin{cases} \text{RED} & \text{if } \hat p_{\text{RED}} \ge \tau,\\
+            \arg\max(\hat p_{\text{GREEN}}, \hat p_{\text{YELLOW}}) & \text{otherwise,}\end{cases}
+\end{equation}
+where $\tau$ is chosen on the \emph{validation} split as the largest threshold that still gives a RED
+sensitivity of at least 0.85, after temperature scaling. The class shown to nurses on the dashboard is
+this rule, not the argmax (ADR-051). When the validation set holds fewer than 20 RED clips, $\tau$ is
+flagged as unstable (ADR-033).
+
+\paragraph{Stage 7 -- Inference, re-scoring and alerts.}
+While a patient stays in view, a new clip of the same track is cut and scored every five minutes, as
+proposed (ADR-044). A patient not scored for 1.5 times that interval (for example after leaving the
+view) is reported as \emph{not re-assessed}. Two alert rules exist: \emph{RED threshold}
+($\hat p_{\text{RED}} \ge \tau$) and \emph{rising trend} (a rise of at least 0.15 within 30 minutes while
+below $\tau$). Each patient has one alert card that stays pending until a named nurse confirms or
+dismisses it; nothing resolves automatically (ADR-046). The trend and cooldown values have not been
+validated yet and will be agreed with the clinical supervisors. A model trained on non-PAHS data is
+refused on a PAHS camera.
+
+\paragraph{Stage 8 -- Server and audit log.}
+A FastAPI server provides the queue, alerts and events over REST and pushes events over a WebSocket.
+Every event is first written to an SQLite audit log that database triggers make append-only and that is
+chained by SHA-256 hashes, so later edits are detectable; only then is it shown to anyone (ADR-048).
+
+\paragraph{Stage 9 -- Nurse dashboard.}
+A React and TypeScript dashboard shows the pending alerts first, then the patient queue and the list of
+patients not re-assessed in time (Figure~\ref{fig:dash-pending}). A decision requires the nurse's staff
+identifier and two clicks. The live CCTV overlay and the explanation views of the proposal are
+deferred until face-blurred frames can be served safely (ADR-050).
+
+\subsection{Models and Baselines}
+Table~\ref{tab:models} replaces Table~1 of the proposal.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Models implemented for comparison (revision of the proposal's Table 1).}
+\label{tab:models}
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}YL{2.4cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Description} & \textbf{Role} \\
+\midrule
+TimeSformer + pose (fusion) & Divided space-time attention, Kinetics-400 checkpoint, 8$\times$224$^2$;
+  fused with the 64-d pose encoder & Primary \\
+Video only / pose only & Same network with one stream switched off & Ablations \\
+S3D (I3D family, RGB) & Separable 3D Inception network \cite{xie2018rethinking}, Kinetics-400 weights;
+  replaces two-stream I3D \textit{(changed)} & 3D-CNN baseline \\
+R(2+1)D-18 & Factorised 3D convolution \cite{tran2018closer}, 16$\times$112$^2$ & Cheaper option \\
+Pose features + logistic regression / gradient-boosted trees & Interpretable baselines on named
+  clip features (scikit-learn) & Baselines \\
+Prevalence & Predicts the class frequencies for every patient & Lower bound \\
+Nurse triage & Category assigned by the nurse, from the EMR export (same patients) & Clinical comparator \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+SlowFast and Video Swin-T are not implemented: SlowFast is not in torchvision, and the library that
+provides it (pytorchvideo) is no longer maintained (ADR-028). Two-stream I3D was replaced by S3D, its
+closest maintained relative, because optical flow would have to be computed for every clip.
+
+\subsection{Loss Function and Class Imbalance}
+The proposal's loss is kept with its weights (1.0, 0.3, 0.2):
+\begin{equation}
+  \mathcal{L}_{\text{total}} = 1.0\,\mathcal{L}_{\text{focal}}(\hat y, y)
+     + 0.3\,\mathcal{L}_{\text{CE}}(\hat y_{\text{pose}}, y) + 0.2\,\mathcal{L}_{\text{consistency}},
+\end{equation}
+with two corrections (ADR-027). The pose term uses three-class cross-entropy instead of binary
+cross-entropy, because the pose head predicts three classes. The consistency term, which the proposal
+did not define, is now a distillation term that pushes the pose head to agree with the fused head
+\cite{hinton2015distilling}:
+$\mathcal{L}_{\text{consistency}} = T_d^2\,\mathrm{KL}\big(\operatorname{softmax}(z_{\text{fused}}/T_d)
+\,\|\,\operatorname{softmax}(z_{\text{pose}}/T_d)\big)$ with $T_d = 2$ and the fused side not
+updated by this term.
+
+The proposal combined focal loss, class weights (RED 5, YELLOW 1.5, GREEN 1) and 5$\times$ RED
+oversampling. Each of these alone shifts predictions towards RED; stacked, they over-correct and
+damage calibration. By default only focal loss with the proposal's class weights is used; the RED
+operating point is then set by $\tau$. Training refuses to start if loss weights and oversampling are
+both configured, unless this is explicitly allowed and recorded (ADR-026, ADR-031).
+
+\subsection{Training Strategy}
+Table~\ref{tab:phases} shows the three-phase fine-tuning as configured. Learning rates and frozen
+blocks are those of the proposal. Epoch counts are placeholders until validation curves on real
+footage exist, and the batch size will be set from a memory measurement on the lab GPU (ADR-056).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Three-phase training strategy as configured (revision of the proposal's Table 3).}
+\label{tab:phases}
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}YL{2.4cm}L{3.4cm}@{}}
+\toprule
+\textbf{Phase} & \textbf{Action} & \textbf{LR (backbone / new layers)} & \textbf{Change from proposal} \\
+\midrule
+1: Frozen backbone & Train pose encoder and heads only & $10^{-3}$ / $10^{-3}$ & Pose stream trains from
+  phase 1 \\
+2: Domain fine-tune & Unfreeze last 4 of 12 blocks & $10^{-5}$ / $10^{-4}$ & --- \\
+3: Full fine-tune & Unfreeze all layers & $10^{-6}$ / $10^{-5}$ & No 5$\times$ oversampling (see above) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+AdamW with warm-up and cosine decay, mixed precision on CUDA, gradient accumulation and clipping are
+used. Early stopping and the choice of the best checkpoint use the validation split only, and each
+phase starts from the best weights of the previous one (ADR-032). Checkpoints store all random-number
+states so that an interrupted job on the shared GPU resumes exactly (ADR-034). No model is initialised
+from mock-ED or synthetic weights for PAHS training: every run starts from the public pretrained
+checkpoints (ADR-057).
+
+\subsection{Explainability}
+Three video maps are computed for TimeSformer: Grad-CAM \cite{selvaraju2017gradcam} as proposed,
+attention rollout \cite{abnar2020quantifying} and gradient-weighted attention rollout
+\cite{chefer2021generic}. Gradient-weighted rollout is the primary map, because it localised planted
+evidence reliably in a controlled check where Grad-CAM often did not (ADR-037;
+Section~\ref{sec:xai-check}). For the pose stream, integrated gradients and joint occlusion show which
+joints mattered; permutation importance is used for the classical baselines. A randomisation sanity
+check \cite{adebayo2018sanity} is run on every model. Test-split clips can only be explained after the
+model's one-time test evaluation (ADR-038).
+
+\subsection{Data Plan}\label{sec:data}
+\paragraph{PAHS data (unchanged).}
+Adult patients ($\ge 18$ years) entering through the triage or main entrance and clearly captured by
+CCTV are eligible; paediatric patients, obscured patients and patients declining use of their data
+are excluded. Labels come from the outcome: ICU/HDU or in-hospital death $\rightarrow$ RED, ward
+admission $\rightarrow$ YELLOW, ED discharge $\rightarrow$ GREEN. The hospital export must also contain the
+nurse's triage category (for the nurse comparison) and arrival timestamps (for the temporal split).
+Outcomes not covered by this mapping (for example leaving against medical advice, referral or
+transfer) need a decision from the clinical supervisors.
+
+\paragraph{Data sources and their status.}
+Table~\ref{tab:data} revises the proposal's Table~2.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Data sources, their purpose and current status (revision of the proposal's Table 2).}
+\label{tab:data}
+\begin{tabularx}{\textwidth}{@{}L{2.7cm}L{3.4cm}YL{2.1cm}@{}}
+\toprule
+\textbf{Source} & \textbf{Purpose} & \textbf{Status} & \textbf{Counts as results?} \\
+\midrule
+PAHS CCTV + EMR & Final training and evaluation & Waiting for ethics approval; adapter to be written
+  from the actual export & Yes (only source) \\
+Mock ED (campus actors) & Tune segmentation on a real camera; check pose, face blur and latency;
+  first GPU training runs; alert burden & Annotation procedure and CVAT importer ready; no recording
+  yet & No \\
+Synthetic & Software testing with exact ground truth & In use (300 synthetic patients) & No \\
+Kinetics-400 & Pretrained TimeSformer, S3D and R(2+1)D weights & Weights downloaded, pinned and
+  hash-checked & --- \\
+UCF-Crime, NTU RGB+D & Optional pre-training (proposal) & Not used so far; would be added as new
+  data adapters if needed & No \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Splits} \textit{(changed)}.
+The proposal's 70/15/15 split did not say what is split. Because re-scoring gives several clips per
+patient, and a patient's clothes and companions are identical within a visit, a clip-level random split
+would leak information and inflate test scores. Splits are therefore made at \textbf{patient level},
+and for PAHS data by \textbf{arrival time} (train on earlier, test on later patients), which is closer
+to deployment (ADR-006). Every script checks for leakage.
+
+\paragraph{Sample size (unchanged).}
+The proposal expects about 500 RED patients among about 10,000. The performance targets apply only if
+at least 300 RED patients are captured; otherwise results are reported with confidence intervals as a
+baseline. The report will state which case applies.
+
+\subsection{Evaluation Protocol}\label{sec:eval}
+All models, baselines and the nurse comparison are evaluated by one shared, tested evaluation module,
+so differences come from the models and not from the metric code (ADR-009). The evaluation reports:
+\begin{itemize}
+  \item discrimination: per-class, macro and micro ROC-AUC and PR-AUC;
+  \item confusion matrix; sensitivity, specificity, precision (PPV), NPV and F1 per class;
+  \item under- and over-triage rates and quadratic-weighted kappa \cite{cohen1968weighted};
+  \item calibration: ECE, Brier score and reliability diagrams before and after temperature scaling;
+  \item decision curve \cite{vickers2006decision} and alert burden;
+  \item subgroups (age, sex, arrival time) and error analysis (missed RED, false alerts);
+  \item patient-level bootstrap confidence intervals \cite{efron1979bootstrap} (widened with the
+        Wilson interval \cite{wilson1927probable} when RED counts are small), and DeLong tests
+        \cite{delong1988comparing} for model comparisons.
+\end{itemize}
+Model selection, early stopping, temperature scaling and $\tau$ use the validation split only. The test
+split is evaluated \textbf{once} per model; a ledger file in each run folder enforces this, and any
+forced repeat is shown in the report (ADR-035).
+
+\subsection{Data Provenance and Integrity}\label{sec:provenance}
+Every clip carries its data source. Only PAHS data counts as research data. Any evaluation of another
+source is stamped ``PIPELINE TEST --- NOT RESEARCH RESULTS'', and the research mode of the evaluation
+refuses to run unless the whole test set is PAHS data (ADR-004). Numbers enter the final report only
+through an exporter that reads the evaluation output; a missing value prints ``not yet measured''
+rather than a guess (ADR-058).
