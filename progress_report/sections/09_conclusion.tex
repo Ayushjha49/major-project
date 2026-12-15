@@ -1,0 +1,19 @@
+\section{Conclusion}\label{sec:conclusion}
+
+Since the proposal defence, the complete software for the video-based triage decision-support system
+has been built: from CCTV capture and arrival segmentation, through pose extraction, the TimeSformer and
+pose fusion model, calibration and the RED-threshold rule, to five-minute re-scoring, nurse-acknowledged
+alerts, a tamper-evident audit log and a nurse dashboard. An evaluation framework that covers every
+metric required for the final report, explainability methods, a reproducible GPU training setup and a
+mock-ED annotation pipeline are also in place. The system runs end to end, and each component has been
+checked against known answers; at the last recorded gate 314 Python tests and 20 dashboard tests passed.
+
+Implementing the proposal exposed inconsistencies and weak points in it, such as the MediaPipe keypoint
+count, the 150-frame input, stacked imbalance corrections, an undefined loss term and an uncited nurse
+benchmark. Each has been corrected, and the reason for each correction is recorded.
+
+The project has not yet produced any model performance result, because no real or mock-ED footage
+exists. Hospital data depends on ethics approval. The immediate next steps are the first session on
+the lab GPU server, recording and annotating mock-ED footage, and the first training run. They are
+followed by PAHS data collection, training and a single test evaluation once approval is granted. The
+system remains decision support: it suggests, and a nurse decides.

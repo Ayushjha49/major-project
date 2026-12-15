@@ -1,0 +1,114 @@
+\section{Work Completed}\label{sec:work}
+
+\subsection{Development Process}
+The system was built as a sequence of milestones, one module at a time. Each milestone has to deliver
+code, unit tests, a documentation page and a decision record for every design choice, and it must pass
+a \emph{gate} before the next one starts: a linter (\code{ruff}), a static type checker (\code{mypy})
+and the full test suite. Development and tests run on a MacBook with an Apple M2 chip; training is
+planned on the lab CUDA GPU server. Python 3.11 is used, with dependencies locked by \code{uv}. Every
+configurable value (paths, label map, split strategy, model and loss settings, thresholds) lives in YAML
+configuration files, not in code.
+
+\subsection{Milestone Status}
+Table~\ref{tab:milestones} lists the milestones and their state. ``Done'' means the code is written, its
+gate passed, and its documentation exists; it does not mean the component has been tested on real
+footage. The test counts are those of each milestone's gate run as recorded in the project's progress
+log (all gates ran between 3 and 4 December 2026).
+
+\begin{longtable}{@{}L{0.7cm}L{8.6cm}L{2.0cm}L{2.2cm}@{}}
+\caption{Milestone status (cumulative Python test count at each gate).}\label{tab:milestones}\\
+\toprule
+\textbf{M} & \textbf{Module and content} & \textbf{Status} & \textbf{Tests} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{M} & \textbf{Module and content} & \textbf{Status} & \textbf{Tests} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+0 & Project scaffold and core: shared data types, component registry, configuration system, seeding,
+    logging & \stdone & 18 \\
+1 & Data: manifest schema and validation, label map, patient-level splits with leakage check, video
+    input/output, dataset, synthetic data generator & \stdone & 52 \\
+2 & Evaluation: all metrics of Section~\ref{sec:eval}, bootstrap and Wilson intervals, calibration,
+    decision curve, subgroups, error analysis, DeLong test, plots and reports & \stdone & 72 \\
+3 & Preprocessing: frame samplers, letterbox / person crop / centre crop, normalisation, face blur from
+    pose keypoints & \stdone & 102 \\
+4 & Pose: YOLOv8n-pose backend with hashed local weights, subject selection by tracking, body
+    normalisation, named clip features, pose cache with provenance & \stdone & 127 \\
+5 & Models and losses: pose encoder, TimeSformer, fusion network, S3D and R(2+1)D, classical baselines,
+    focal and composite losses & \stdone & 164 \\
+6 & Training and calibration: three-phase training, exact resume, imbalance guard, temperature scaling,
+    RED threshold $\tau$ with stability flags & \stdone & 183 \\
+7 & Experiments: one-command end-to-end run on synthetic data (\code{make smoke}), one-time test
+    evaluation with a ledger, model comparison & \stdone & 189 \\
+8 & Explainability: Grad-CAM, attention rollout, gradient-weighted rollout, pose integrated gradients
+    and occlusion, permutation importance, randomisation sanity check & \stdone & 210 \\
+9 & Capture and arrival segmentation: file / stream / webcam sources, MOG2 gate, own ByteTrack,
+    entrance zone, 5 s clip recorder & \stdone & 233 \\
+10 & Live inference: inference engine, five-minute re-scoring, alert rules needing a nurse,
+     live loop, latency benchmark & \stdone & 256 \\
+11 & Server: FastAPI (REST and WebSocket), append-only hash-chained SQLite audit log, overdue timer
+     & \stdone & 266 \\
+12 & Nurse dashboard: React + TypeScript queue, pending alerts with named-nurse confirm/dismiss,
+     not-re-assessed list, pipeline-test banner; redesigned for quick reading & \stdone & 269 (+20 dashboard
+     tests) \\
+13 & GPU server setup: Docker image definition, environment and weight check, memory probe,
+     training configurations for phases 1--3, CVAT importer for mock-ED & \stpartial{} (gate run on
+     the GPU pending) & 295 \\
+14 & Documentation, defence study guide, LaTeX final-report structure and result exporter
+     & \stdone{} (PDF not yet built) & 314 \\
+\end{longtable}
+
+At the last recorded gate (M14, 4 December 2026), \textbf{314 Python tests} and \textbf{20 dashboard
+tests} passed, and the linter, the Python type checker and the strict TypeScript compiler reported no
+errors.
+
+\subsection{Summary of the Main Components}
+\paragraph{Data layer and provenance guard.}
+Every dataset is described by a \emph{manifest}, a table with one row per clip (patient, label, split,
+camera, arrival time, data source, file paths) that is validated against a schema before use. New data
+sources are added as adapters without changing any other module. The synthetic generator draws stick
+figures whose motion carries a controllable class signal, so that tests can check that the pipeline
+\emph{learns} (random noise would give an AUC of 0.5 and hide bugs) without saying anything about
+patients (ADR-007). The current synthetic set has 300 patients split 210 / 45 / 45 (train / validation /
+test), with 14 / 3 / 3 RED patients.
+
+\paragraph{Evaluation module.}
+It was written \emph{before} any model (ADR-009), and its metrics are tested against scikit-learn and
+closed-form values. It produces the full report of Section~\ref{sec:eval} for any model, baseline or the
+nurse comparator, with the watermark for non-PAHS data.
+
+\paragraph{Model and training stack.}
+The real TimeSformer checkpoint (Kinetics-400, fetched once, pinned to a revision and checked by
+SHA-256 hash) has been run through all three training phases on the development machine with synthetic
+data, two steps per phase. The number of trainable parameters grew from 259,846 (phase 1) to 40,430,854
+(phase 2) to 121,518,598 (phase 3), which confirms that the freezing schedule works as designed (only the
+last 4 of 12 blocks are trainable in phase 2).
+
+\paragraph{Live system.}
+The live loop connects capture, segmentation, inference, the server and the dashboard. Scoring runs on a
+worker thread with a bounded queue that never drops a clip. Training and live inference prepare clips
+with the same functions, so their inputs cannot silently differ (ADR-045).
+
+\paragraph{GPU training setup.}
+A Docker image definition holds only the locked Python environment; code, data, weights and outputs are
+mounted from the server's disk, so no patient data can end up inside an image and every run records its
+exact code revision (ADR-053). A step-by-step runbook covers the first server session: building the
+image, checking the environment and weight hashes, an acceptance training run on synthetic data, and a
+memory probe that sets the batch size per phase. The locked PyTorch version requires a GPU driver that
+supports CUDA 13 (\teamtodo{confirm the lab server's driver version}).
+
+\paragraph{Mock-ED preparation.}
+A standard operating procedure describes how to record campus actors (consent, camera position,
+scripted encounters with an acuity and an activity) and how to annotate the recordings in CVAT. The
+importer reads CVAT exports strictly and refuses settings whose meaning the CVAT documentation leaves
+open, because a silent frame offset would corrupt every label (ADR-054). It cuts clips with exactly the
+live segmenter's window (ADR-055).
+
+\paragraph{Documentation.}
+Each module has a documentation page, 60 decision records explain each design choice and its
+reason, and a defence study guide collects the likely examiner questions for every milestone. The
+structure of the final LaTeX report is in place; results can enter it only through the exporter, and
+missing values print ``not yet measured''.

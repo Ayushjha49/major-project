@@ -1,0 +1,34 @@
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+Emergency Departments (EDs) in Nepal face overcrowding, limited triage resources and uneven triage
+training. Under-triage puts critically ill patients at risk, and patients can deteriorate unnoticed
+while they wait. This project builds a computer-vision \emph{decision-support} system that analyses
+CCTV footage of patients arriving at the ED of Patan Academy of Health Sciences (PAHS) and suggests a
+RED, YELLOW or GREEN triage category. Every alert must be confirmed or dismissed by a named triage
+nurse; the system never acts on its own.
+
+This report describes the progress made since the proposal defence. Ethics approval for collecting
+hospital data is still pending, so, as foreseen in the proposal's contingency plan, the work has
+focused on building and verifying the complete software pipeline before real data arrives. Fifteen
+engineering milestones (M0--M14) have been implemented; the gate run of one of them (M13, first
+training on the lab GPU) is still pending. They cover data contracts and a provenance guard,
+an evaluation framework, preprocessing, pose extraction with YOLOv8n-pose, the TimeSformer and pose
+fusion model with baselines, phased training with temperature scaling and a validated RED threshold,
+explainability methods, arrival segmentation with ByteTrack, live inference with five-minute
+re-scoring and nurse-acknowledged alerts, a FastAPI server with a tamper-evident audit log, a React
+nurse dashboard, a GPU-server training setup and a report generator. At the last recorded gate run,
+314 Python tests and 20 dashboard tests passed. The whole system has been run end to end on synthetic
+data, which tests the software only and gives no information about clinical performance.
+
+Several parts of the proposal were revised during implementation, among them the pose backend, the
+number of frames given to TimeSformer, the baseline model, the imbalance handling and the primary
+explanation method; each change is recorded with its reason. No model has yet been trained on real
+or mock-ED footage, so no performance figure is reported. The next steps are recording and annotating
+mock-ED footage, the first training runs on the lab GPU, and data collection at PAHS once ethics
+approval is granted.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} Emergency Department Triage, Computer Vision, Deep Learning, TimeSformer,
+Pose Estimation, Decision Support, Calibration, Explainable AI, Nepal
+\clearpage

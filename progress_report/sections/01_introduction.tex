@@ -1,0 +1,76 @@
+\section{Introduction}\label{sec:intro}
+
+\subsection{Background}
+Triage is the first link in the chain of emergency patient safety: it decides who is seen first
+according to clinical urgency. In low- and middle-income countries (LMICs) such as Nepal, EDs face
+overcrowding, limited infrastructure, variable nurse training and inconsistent protocol adherence
+\cite{shrestha2024triage}. A mixed-methods study in the Kathmandu Valley found that only 56.3\% of
+healthcare workers in tertiary hospitals, and as few as 6.3\% in primary health centres, report access
+to formal triage protocols, and that only 40.7\% have formal triage training \cite{shrestha2024triage}.
+Low nurse triage accuracy (about 59\%) has also been reported among ED nurses at a tertiary
+paediatric hospital in Kathmandu \cite{yadav2025knowledge}. Under-triage of critically ill patients is
+documented across all major triage systems (ATS, CTAS, ESI, MTS and SATS) \cite{hinson2019triage}.
+% NOTE (team): [yadav2025knowledge] studies a children's hospital while this project includes adults
+% only (>= 18 years). Check the 59 % figure against the paper before submission (ADR-010 open item).
+
+Machine learning (ML) models have outperformed traditional triage systems in distinguishing patient
+severity in several reviews \cite{tyler2024use,yi2025effects}. Computer vision (CV) offers a
+non-invasive extension: instead of structured vital signs, it reads behavioural signals such as gait,
+posture and movement directly from video. Ip et al.\ \cite{ip2024hospitalization} showed in a US ED
+that a model using short patient video clips predicted hospital admission with an AUROC of 0.693,
+compared with 0.678 for a model on triage clinical data. These are values for a binary admission
+target in another cohort; they give context, not a benchmark this project can be compared with
+directly (Section~\ref{sec:lit-corrections}).
+
+The idea of this project is to approximate \emph{clinical gestalt}, the quick visual impression an
+experienced clinician forms of a patient, from existing CCTV cameras, and to flag patients who may be
+critically ill before their vital signs are measured \cite{panday2025video}. The system is designed
+as \textbf{decision support}: every alert must be confirmed or dismissed by a named triage nurse
+before any clinical action, and the nurse's decision is recorded.
+
+\subsection{Problem Statement}
+EDs in Nepal face three failure modes that directly threaten patient safety:
+\begin{itemize}
+  \item \textbf{Under-triage}: a critically ill patient receives a lower category and waits, and may
+        deteriorate or die \cite{hinson2019triage}.
+  \item \textbf{Over-triage}: lower-acuity patients take scarce resources from critical patients;
+        reducing under-triage usually increases over-triage \cite{lupton2023under}.
+  \item \textbf{Deterioration while waiting}: a patient assessed as stable worsens unnoticed in the
+        waiting area before re-assessment.
+\end{itemize}
+Triage currently depends entirely on nurse assessment, which varies with experience, fatigue,
+patient volume and protocol adherence \cite{shrestha2024triage}. A CV system running on existing CCTV
+can provide a continuous, reproducible second look that supports, but does not replace, the nurse.
+
+\subsection{Objectives}
+\subsubsection*{Main objective}
+To develop and validate a deep learning-based computer vision system that analyses CCTV footage of
+patients entering the ED of PAHS in order to flag acutely ill patients and give a calibrated triage
+suggestion before vital signs are recorded, as decision support for triage nurses.
+
+\subsubsection*{Specific objectives (revised after the proposal defence)}
+The specific objectives are unchanged in intent. Objective 3 has been reworded to match what
+implementation and the literature check showed; the reasons are given in Section~\ref{sec:deviations}.
+\begin{enumerate}
+  \item To design and implement a complete end-to-end video triage pipeline: CCTV capture, arrival
+        segmentation, preprocessing, pose extraction, model inference and a nurse alert display.
+  \item To fine-tune a spatiotemporal model (TimeSformer with an auxiliary pose stream) on annotated
+        CCTV footage from the PAHS ED. If at least 300 RED-category patients are captured, the primary
+        targets are macro AUC $> 0.80$, RED sensitivity $\ge 0.85$ and ECE $< 0.05$. With fewer RED
+        patients, the project reports performance with confidence intervals as a baseline and a
+        validated protocol for future studies.
+  \item To implement an explainability module that shows which image regions and which body joints
+        drove a prediction. \emph{(Revised: Grad-CAM is kept, but gradient-weighted attention rollout
+        is the primary video map, because it localised evidence more reliably on TimeSformer in our
+        checks; Section~\ref{sec:xai-check}.)}
+\end{enumerate}
+
+\subsection{Scope of this Report}
+This is a progress report. It describes the work completed since the proposal defence, the
+changes made to the proposed method and their reasons, the problems encountered, and the plan for
+the remaining work. Real PAHS data does not exist yet: the ethics review is pending
+(\teamtodo{state the date the NHRC/IRC application was submitted and its current status}). The
+proposal's contingency plan for an ethics delay (Section~\ref{sec:approach}) is therefore in effect.
+All system runs reported here used synthetic data generated for pipeline testing. They show that
+the software works; they say nothing about clinical performance, and \textbf{no model performance
+figure is reported in this document}.

@@ -1,0 +1,69 @@
+\section{Changes from the Proposal}\label{sec:deviations}
+
+Implementation showed that some parts of the proposal were inconsistent, could not be built as written,
+or would have weakened the study. Each change is recorded with its reason in a decision record (ADR).
+Table~\ref{tab:deviations} lists them. The aims, the study design, the targets and the decision-support
+principle are unchanged.
+
+\begin{longtable}{@{}L{2.8cm}L{3.5cm}L{6.2cm}L{1.3cm}@{}}
+\caption{Changes from the proposal and their reasons.}\label{tab:deviations}\\
+\toprule
+\textbf{Topic} & \textbf{Proposal} & \textbf{Now, and why} & \textbf{ADR} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Topic} & \textbf{Proposal} & \textbf{Now, and why} & \textbf{ADR} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Pose model & MediaPipe, ``17 keypoints'', pose vector given as both 51-d and 34-d &
+  YOLOv8n-pose, 17 COCO keypoints, 51 values per frame. MediaPipe Pose gives 33 landmarks for one person
+  only; YOLO gives multi-person boxes and pose in one pass and feeds the tracker. & 002, 016 \\
+Frames to TimeSformer & $T = 150$ frames at 224$^2$ &
+  8 frames sampled over the 5 s clip. The checkpoint is pretrained on 8 frames; 150 frames would break its
+  time embeddings and exceed GPU memory. Fine motion is carried by the 15 FPS pose stream. & 003 \\
+Arrival detection & MOG2 background subtraction &
+  MOG2 only gates the detector; arrivals come from YOLO + ByteTrack tracks entering an entrance zone.
+  Background subtraction cannot follow individuals and loses people who stand still. & 039--042 \\
+Resizing & Resize to 224$\times$224 &
+  Letterbox (person crop as an option): squashing 16:9 frames distorts lean angles and stride widths. &
+  012 \\
+Normalisation & [0, 1] only & Mean/std read from the pretrained checkpoint, which is the scale the
+  network was trained on. & 013, 024 \\
+Output order & $[\hat p_{\text{RED}}, \hat p_{\text{YEL}}, \hat p_{\text{GRN}}]$ &
+  Index order GREEN = 0, YELLOW = 1, RED = 2 (by severity), so under-/over-triage and weighted kappa
+  follow directly. & 001 \\
+Class decision & Alert if $\hat p_{\text{RED}} > \tau$; class otherwise unspecified &
+  RED if $\hat p_{\text{RED}} \ge \tau$, else the larger of GREEN/YELLOW; $\tau$ chosen on validation for
+  RED sensitivity $\ge 0.85$. & 008, 051 \\
+Data split & 70/15/15, unit not stated &
+  Patient-level split, by arrival time for PAHS data, with a leakage check: several clips per patient
+  would otherwise leak into the test set. & 006 \\
+Loss & BCE for the pose term; consistency term undefined &
+  Cross-entropy for the three-class pose head; consistency defined as distillation from the fused head
+  to the pose head. Weights 1.0 / 0.3 / 0.2 kept. & 027 \\
+Class imbalance & Focal loss + class weights + 5$\times$ RED oversampling &
+  One correction by default (focal loss with class weights); the operating point comes from $\tau$.
+  Stacked corrections over-correct and harm calibration; training refuses them unless explicitly
+  allowed. & 026, 031 \\
+Pose stream timing & Added in phase 3 & Trained from phase 1 so the fusion head learns to use it;
+  ``pose added late'' kept as an ablation. & 032 \\
+3D-CNN baseline & I3D (RGB + optical flow); SlowFast; Video Swin-T &
+  S3D (I3D family, RGB only) and R(2+1)D-18 from torchvision. SlowFast's library is unmaintained and
+  flow is costly per clip. Not implemented: SlowFast, Video Swin-T. & 028 \\
+Gradient boosting & XGBoost & scikit-learn histogram gradient boosting: XGBoost and PyTorch crashed in
+  one process (conflicting OpenMP runtimes). & 030 \\
+Explainability & Grad-CAM & Grad-CAM kept; gradient-weighted attention rollout is the primary map
+  (measured, Table~\ref{tab:xai}); permutation importance and integrated gradients replace SHAP. &
+  037, 038 \\
+Dashboard & Live overlay, alerts, statistics, Grad-CAM views &
+  Queue, pending alerts with named-nurse decision, not-re-assessed list. Live overlay and explanation
+  views deferred until face-blurred frames can be served. & 050, 060 \\
+Nurse benchmark & ``Nurse triage AUC $\approx$ 0.67'' & Removed (no source). Nurses are compared on the
+  same PAHS patients using their recorded triage category. & 010 \\
+Literature comparison & Compare with Ip et al.'s 0.693 &
+  Reported as context in a separate column; it is a binary admission AUROC from another cohort. & 010 \\
+Public pre-training & UCF-Crime, NTU RGB+D & Not used so far; Kinetics-400 checkpoints are used. Can be
+  added later as data adapters. & --- \\
+\end{longtable}

@@ -1,0 +1,128 @@
+\section{Remaining Work and Revised Schedule}\label{sec:remaining}
+
+\subsection{Status Against the Proposed Schedule}
+Figure~\ref{fig:gantt} repeats the eight-month plan of the proposal and colours each task by its
+current status. Because hospital data was delayed, the order of work changed: software planned for
+months 4--7 (explainability, evaluation, backend and dashboard) is already built, while the
+data-dependent tasks of months 2--5 are waiting for footage.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{ganttchart}[
+  hgrid, vgrid={*1{black!15, dotted}},
+  x unit=1.05cm, y unit chart=0.58cm, y unit title=0.65cm,
+  title/.append style={fill=black!8},
+  title label font=\sffamily\small\bfseries,
+  bar label font=\sffamily\small, group label font=\sffamily\small\bfseries,
+  bar height=0.55, group peaks height=0.12, group height=0.25,
+  bar/.append style={draw=none, fill=stPending},
+  group/.append style={draw=none, fill=black!55}
+]{1}{8}
+\gantttitle{M1}{1} \gantttitle{M2}{1} \gantttitle{M3}{1} \gantttitle{M4}{1}
+\gantttitle{M5}{1} \gantttitle{M6}{1} \gantttitle{M7}{1} \gantttitle{M8}{1} \\
+\ganttgroup{Phase 1 --- Setup \& preparation}{1}{3} \\
+\ganttbar[bar/.append style={fill=stDone}]{Literature review \& project setup}{1}{2} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Ethics application (NHRC/IRC)}{1}{3} \\
+\ganttbar[bar/.append style={fill=stPending}]{Camera \& infrastructure setup (PAHS)}{2}{3} \\
+\ganttbar[bar/.append style={fill=stDone}]{Preprocessing pipeline}{2}{3} \\
+\ganttgroup{Phase 2 --- Data collection \& training}{2}{4} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Mock ED data collection}{2}{2} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Phase 1 training (frozen backbone)}{2}{2} \\
+\ganttbar[bar/.append style={fill=stBlocked}]{Hospital data collection \& annotation}{3}{4} \\
+\ganttbar[bar/.append style={fill=stBlocked}]{Phase 2 fine-tuning (domain adaptation)}{3}{4} \\
+\ganttgroup{Phase 3 --- Model \& explainability}{4}{6} \\
+\ganttbar[bar/.append style={fill=stDone}]{Explainability module}{4}{5} \\
+\ganttbar[bar/.append style={fill=stBlocked}]{Phase 3 full fine-tuning}{5}{5} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Evaluation \& baseline comparison}{5}{6} \\
+\ganttgroup{Phase 4 --- Deployment \& finalisation}{6}{8} \\
+\ganttbar[bar/.append style={fill=stDone}]{Backend API \& React dashboard}{6}{7} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Docker deployment \& hospital testing}{7}{8} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Final benchmarking}{7}{7} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Report writing \& paper submission}{6}{8} \\
+\ganttbar[bar/.append style={fill=stPartial}]{Defence preparation}{8}{8}
+\end{ganttchart}}
+
+\vspace{0.3cm}
+{\sffamily\small
+\tikz\fill[stDone] (0,0) rectangle (0.4,0.25); Done (software built and tested)\quad
+\tikz\fill[stPartial] (0,0) rectangle (0.4,0.25); Partly done / tools ready\quad
+\tikz\fill[stPending] (0,0) rectangle (0.4,0.25); Not started\quad
+\tikz\fill[stBlocked] (0,0) rectangle (0.4,0.25); Blocked by data}
+\caption{The proposal's schedule, coloured by status at the time of this report.}
+\label{fig:gantt}
+\end{figure}
+
+The partly done items are partly done in the following sense:
+\begin{itemize}
+  \item \emph{Ethics application}: \teamtodo{submitted on \ldots; status \ldots}.
+  \item \emph{Mock ED data collection}: recording and annotation procedure and importer ready; no
+        recording yet.
+  \item \emph{Phase 1 training}: configuration ready; the real TimeSformer has run through all phases on
+        synthetic data on the laptop; not yet run on the lab GPU or on mock-ED clips.
+  \item \emph{Evaluation \& baseline comparison}: evaluation module and all baselines implemented and
+        tested; no real data to evaluate.
+  \item \emph{Docker deployment \& hospital testing}: Docker files written and checked by tests; the image
+        has not been built yet; hospital testing needs approval.
+  \item \emph{Final benchmarking}: latency benchmark implemented and run on the laptop; RTX 3060 not yet
+        measured.
+  \item \emph{Report writing}: final-report structure and result exporter ready; this progress report.
+  \item \emph{Defence preparation}: a defence study guide with likely examiner questions per milestone.
+\end{itemize}
+
+\subsection{Remaining Work}
+Table~\ref{tab:remaining} lists the remaining tasks in the order they depend on each other.
+
+\begin{longtable}{@{}L{0.6cm}L{6.2cm}L{4.4cm}L{2.6cm}@{}}
+\caption{Remaining tasks in order of dependency.}\label{tab:remaining}\\
+\toprule
+\textbf{\#} & \textbf{Task} & \textbf{Needs} & \textbf{Target} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Task} & \textbf{Needs} & \textbf{Target} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & First session on the lab GPU server: build the image, environment and weight check, acceptance run
+    on synthetic data, memory probe to set the batch size & Server access; driver supporting CUDA 13 &
+    \teamtodo{month} \\
+2 & Record mock-ED encounters on campus (consent forms first) and annotate them in CVAT; check the
+    importer on the first real export & Volunteers, camera & \teamtodo{month} \\
+3 & Tune segmentation on the mock-ED camera (entrance polygon, gate settings); measure arrival recall
+    and precision and identity switches; re-check face blur & Task 2 & \teamtodo{month} \\
+4 & Phase-1 training on mock-ED clips on the GPU (M13 gate); measure latency on the RTX 3060 &
+    Tasks 1--2 & \teamtodo{month} \\
+5 & Agree alert settings (trend rise, cooldown) and dashboard wording with the clinical supervisors;
+    usability session on mock-ED & Task 2 & \teamtodo{month} \\
+6 & Write the PAHS data adapter from the actual hospital export (CCTV + EMR outcome, nurse triage
+    category, arrival time) & Ethics approval; first export & \teamtodo{month} \\
+7 & Collect and annotate PAHS data; train all three phases and the baselines; calibrate on validation &
+    Task 6 & \teamtodo{month} \\
+8 & One-time test evaluation of every model; export results into the final report; explanations on
+    face-blurred frames & Task 7 & \teamtodo{month} \\
+9 & Final report, paper and defence & Task 8 & \teamtodo{month} \\
+\end{longtable}
+
+\subsection{Risks}
+\begin{itemize}
+  \item \textbf{Ethics approval is delayed further.} Then the final deliverable is, as the proposal
+        foresaw, a fully working pipeline validated on mock-ED footage with a protocol ready for clinical
+        data. Mock-ED numbers will be clearly labelled as pipeline tests, not clinical results.
+  \item \textbf{Too few RED patients.} At about 110 patients a day, two months of collection would give
+        roughly 330 RED patients if RED is 5\% of arrivals, close to the 300 needed for the targets to
+        apply. With fewer, the report states that the targets do not apply and gives results with
+        confidence intervals as a baseline.
+  \item \textbf{Hospital export lacks fields.} Without the nurse's triage category the nurse comparison
+        is impossible; without arrival times the temporal split is impossible. These fields must be
+        requested with the export.
+  \item \textbf{GPU memory or driver.} If the server driver does not support CUDA 13, PyTorch must be
+        re-locked for an older CUDA version. If TimeSformer phase 3 does not fit in memory, gradient
+        checkpointing or a smaller batch with gradient accumulation will be used.
+  \item \textbf{Pose quality on overhead cameras} is unknown. If YOLOv8n-pose is weak there, a larger
+        YOLO pose model is a configuration change.
+  \item \textbf{Deployment blockers.} The prototype server has no login or encryption and listens only
+        on the local machine; the nurse identifier is typed, not verified. Per-nurse authentication,
+        TLS and an audit-log retention policy are required before any use at PAHS.
+\end{itemize}

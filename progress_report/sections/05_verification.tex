@@ -1,0 +1,159 @@
+\section{System Verification So Far}\label{sec:verification}
+
+\subsection{What These Checks Can and Cannot Show}
+No model has been trained on real or mock-ED footage, so this section contains \textbf{no model
+performance}. It reports engineering checks: does each component do what it was designed to do, on
+inputs where the correct answer is known? Most checks use synthetic data. Every number below comes from
+a run whose output folder is kept in the project (\code{outputs/}), and every synthetic run is a
+\pipelinetest.
+
+\subsection{End-to-End Run on a Synthetic Deterioration Scene}\label{sec:demo}
+The complete live system (segmentation, inference, server, audit log and dashboard) was run on a
+synthetic scene of 330 frames at 10~FPS. A single ``person'' (a coloured box) walks in, stands, and
+between frames 100 and 220 slowly changes from upright to lying, a stand-in for a collapse. The model is
+a small posture classifier trained on synthetic scenes; it stands in for the real model so that the
+plumbing can be tested. To keep the demonstration short, the re-scoring interval was set to 3~s
+instead of the 5 minutes used live.
+
+Figure~\ref{fig:demo-pred} shows the calibrated RED probability of each scored clip. The first clips
+are GREEN; the clip at 16--18~s is YELLOW; from the clip at 19--21~s on, $\hat p_{\text{RED}}$ is above
+$\tau = 0.965$ and a RED alert is raised. The alert stays \emph{pending} until a nurse acts on it.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\textwidth, height=6.2cm,
+  xlabel={Clip start time in the scene (s)}, ylabel={Calibrated $\hat p_{\text{RED}}$},
+  xmin=0, xmax=33, ymin=-0.05, ymax=1.08,
+  xtick={1,4,7,10,13,16,19,22,25,28,31},
+  grid=major, grid style={black!12},
+  legend style={at={(0.02,0.97)}, anchor=north west, font=\small, fill=white},
+  tick label style={font=\small}, label style={font=\small}]
+\fill[orange!12] (axis cs:10,-0.05) rectangle (axis cs:22,1.08);
+\node[font=\scriptsize, text=orange!60!black, align=center] at (axis cs:16,0.55) {posture changes\\(frames 100--220)};
+\addplot[thick, mark=*, color=red!70!black] coordinates {
+  (1,0.0) (4,0.0) (7,0.0) (10,0.0) (13,0.000045) (16,0.003354) (19,0.988514)
+  (22,0.99889) (25,0.99889) (28,0.99889) (31,0.99889)};
+\addlegendentry{$\hat p_{\text{RED}}$ per clip}
+\addplot[dashed, thick, color=black!70, domain=0:33] {0.9648};
+\addlegendentry{RED threshold $\tau = 0.965$}
+\end{axis}
+\end{tikzpicture}
+\caption[Synthetic deterioration scene: RED probability per clip (pipeline test)]{Synthetic
+deterioration scene: RED probability of each 2-second clip
+(\pipelinetest; run \code{outputs/serve_demo/20261207-130116}).}
+\label{fig:demo-pred}
+\end{figure}
+
+The behaviour of the server around the alert was checked in an earlier recorded run of the same scene
+(\code{outputs/serve_demo/20261204-142513}):
+\begin{itemize}
+  \item an acknowledgement with a blank nurse identifier was refused (HTTP 422); a confirmation by
+        nurse ``N07'' was accepted (200); a second decision on the same alert was refused as already
+        decided (409);
+  \item after the stream ended, the patient was reported once as \emph{not re-assessed};
+  \item the audit-log hash chain verified (18 events), and the server's peak memory was 244.7~MB.
+\end{itemize}
+
+\subsection{Nurse Dashboard}
+Figures~\ref{fig:dash-pending} and \ref{fig:dash-end} show the dashboard on the synthetic scene. The
+banner at the top is always present when the data is not PAHS data.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/dashboard_pending.png}
+\caption[Nurse dashboard with a pending RED alert (synthetic data)]{Nurse dashboard with a pending
+RED alert waiting for confirmation (synthetic data, \pipelinetest).}
+\label{fig:dash-pending}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/dashboard_end.png}
+\caption[Dashboard after the nurse's confirmation (synthetic data)]{Dashboard after nurse N07
+confirmed the alert; the patient left the view and is listed as not re-assessed (synthetic data,
+\pipelinetest).}
+\label{fig:dash-end}
+\end{figure}
+
+\subsection{Inference Latency on the Development Machine}\label{sec:latency}
+The proposal targets less than 2~s per clip on an RTX 3060. That GPU has not been used yet, so the
+target is \notmeasured. Table~\ref{tab:latency} gives the latency measured on the development MacBook
+(Apple M2) on synthetic 1080p, 30~FPS, 5-second clips (10 timed clips after 2 warm-up clips). These
+numbers describe the laptop, not the deployment hardware. Pose detection is the slowest stage: about
+2.5--2.6~s on the CPU and 1.07~s on the M2 GPU (MPS), against 0.27~s for the TimeSformer model on MPS.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Per-clip latency on the development laptop (not the deployment GPU; synthetic clips).}
+\label{tab:latency}
+\begin{tabular}{@{}lllrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Device} & \textbf{Pose batch} & \textbf{Median (s)} & \textbf{95th pct. (s)} &
+\textbf{Peak memory (MB)} \\
+\midrule
+Tiny fusion (test model) & CPU & 16 & 2.75 & 2.84 & 1664 \\
+Tiny fusion (test model) & CPU & 4  & 2.79 & 2.91 & 929 \\
+TimeSformer-K400 fusion  & CPU & 4  & 3.48 & 3.79 & 1537 \\
+TimeSformer-K400 fusion  & MPS (M2 GPU) & 4 & 1.64 & 1.67 & 1407 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A pose batch of 4 frames became the default because it used 44\% less memory than 16 for 1.3\% more
+latency.
+
+\subsection{Explanation Methods on a Controlled Task}\label{sec:xai-check}
+To choose the primary explanation map, the three video methods were tested on a toy task in which the
+evidence for the RED class was planted at a known position (5 random seeds; chance level 1/16). The score
+is how often the hottest region of the map falls on the planted evidence (``pointing accuracy'').
+Table~\ref{tab:xai} gives the result. Grad-CAM missed the evidence often (its worst seed scored 0.015),
+while gradient-weighted rollout found it almost every time, also with a distracting object present.
+Plain rollout also localised, but it is the same for every class, so it cannot show what drives a RED
+prediction. Gradient-weighted rollout is therefore the primary map. This checks the \emph{methods} on a
+toy task; explanations of the real model on real footage are \notmeasured.
+
+\begin{table}[htbp]
+\centering\small
+\caption[Pointing accuracy of the video explanation methods on planted evidence]{Pointing accuracy
+of the video explanation methods on planted evidence (mean over 5 seeds;
+run \code{outputs/xai_checks/20261204-115654}).}
+\label{tab:xai}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Setting} & \textbf{Grad-CAM} & \textbf{Gradient-weighted rollout} & \textbf{Attention rollout} \\
+\midrule
+Evidence only        & 0.741 & 1.000 & 1.000 \\
+With a distractor    & 0.596 & 0.991 & 1.000 \\
+\midrule
+Class-specific?      & yes & yes & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Other Component Checks}\label{sec:tracker-check}
+\begin{itemize}
+  \item \textbf{Tracker.} Our ByteTrack implementation and the Ultralytics reference tracker were run on
+        the same detections in 20 synthetic scenarios. Both output the same 6,531 tracked boxes, and
+        their identities matched one-to-one in every scenario (\code{outputs/segmentation_checks/}
+        \code{20261204-122800}). In 8 of the 20 scenarios both trackers created more identities than
+        there were people (crossings without an appearance model), a known limitation to measure on real
+        footage.
+  \item \textbf{Arrival segmentation.} In the gate test scene (two people walk in, one person appears
+        inside and crosses one of them, then the lights switch on), exactly two arrivals and two clips
+        were produced, the entry was within 2 frames of the truth, no identity switched during the
+        crossing, and the lighting change caused no false arrival.
+  \item \textbf{Face blur.} On two real photographs (5 people, real detector output), every head was
+        inside its blur box (\code{outputs/head_box_check/20261203-232057}). This must be repeated on
+        mock-ED footage, which has an overhead view and lower resolution.
+  \item \textbf{One-command pipeline.} \code{make smoke} generates data, trains and calibrates five
+        models, evaluates each once and writes explanations in about 130~s on the laptop
+        (\code{outputs/smoke/20261204-115843}). Its metric values are synthetic and are not reported.
+\end{itemize}
+
+\subsection{Not Yet Measured}
+The following are open and will be measured on mock-ED or PAHS footage: model performance of any kind;
+latency on the RTX 3060; arrival recall and precision, identity switches and the compute saved by the
+motion gate on a real entrance; pose quality on overhead CCTV; alert burden and the effect of the trend
+and cooldown settings; dashboard usability with nurses.

@@ -1,0 +1,102 @@
+\section{Literature Review}\label{sec:lit}
+
+The literature review of the proposal is summarised here. Literature consulted during implementation
+(tracking, calibration, explanation methods) has been added, and two statements of the proposal have
+been corrected (Section~\ref{sec:lit-corrections}).
+
+\subsection{Review of Related Theory}
+
+\paragraph{Triage in emergency medicine.}
+Triage accuracy depends on nurse factors such as seniority, shift, education, training and
+certification \cite{cetin2020factors,hayashi2024national}, on institutional factors such as hospital
+type and trauma level \cite{hayashi2024national}, and on patient complexity: sepsis, pulmonary
+embolism, myocardial infarction and the need for life-saving interventions are often under-triaged
+\cite{hinson2019triage}. In a Nepali quality-improvement study, correct triage rose from 48.7\% to
+65.3\% after targeted interventions, over-triage fell from 48.7\% to 33.3\% and under-triage from
+2.7\% to 1.3\% \cite{adhikari2020quality}.
+
+\paragraph{Computer vision in healthcare.}
+In hospitals, CV supports delirium detection, pain and sedation assessment, mobility tracking, fall
+detection and prediction of patient deterioration \cite{lindroth2024applied}.
+
+\paragraph{Spatiotemporal models.}
+Convolutional networks learn spatial features such as edges, shapes and body configurations.
+Patient behaviour unfolds over time, so temporal modelling is needed: 3D CNNs such as I3D
+\cite{carreira2017quo} and its separable variant S3D \cite{xie2018rethinking}, factorised
+convolutions such as R(2+1)D \cite{tran2018closer}, two-pathway networks such as SlowFast
+\cite{feichtenhofer2019slowfast}, and video transformers. TimeSformer \cite{bertasius2021space} applies
+self-attention separately over time and over space (divided space-time attention), which keeps the
+cost manageable; its public checkpoint is pretrained on Kinetics-400 \cite{kay2017kinetics} with
+8 frames of 224$\times$224 pixels.
+
+\paragraph{Pose estimation and tracking.}
+Single-stage pose models such as YOLOv8-pose \cite{jocher2023yolov8} return person boxes and the 17
+COCO body keypoints \cite{lin2014coco} in one pass. ByteTrack \cite{zhang2022bytetrack} links
+detections over time with a Kalman filter \cite{bewley2016simple} and a second association step for
+low-confidence boxes, which keeps the identity of partly hidden people. Background subtraction with
+an adaptive Gaussian mixture (MOG2) \cite{zivkovic2004improved} detects motion cheaply.
+
+\paragraph{Class imbalance and calibration.}
+RED patients are a small minority of ED arrivals (about 5\% is assumed in the proposal). Focal loss
+\cite{lin2017focal} down-weights easy examples. Modern neural networks are often over-confident;
+temperature scaling, a single parameter fitted on validation data, is a simple and effective fix
+\cite{guo2017calibration}.
+
+\paragraph{Explainability.}
+Grad-CAM \cite{selvaraju2017gradcam} weights convolutional feature maps by their gradients to produce
+a heat map. For transformers, attention rollout \cite{abnar2020quantifying} propagates attention
+through the layers, and gradient-weighted rollout \cite{chefer2021generic} makes it class-specific.
+Saliency maps must be checked: some methods give similar maps even for a randomised model
+\cite{adebayo2018sanity}.
+
+\subsection{Review of Related Works}
+
+\paragraph{Machine learning for triage.}
+A scoping review of 29 studies found that ML models outperformed traditional triage systems in
+distinguishing patient severity and predicting outcomes such as length of stay \cite{tyler2024use};
+gradient boosting and deep neural networks performed best, with oxygen saturation, chief complaint,
+systolic blood pressure and age as key predictors \cite{porto2024improving}. A systematic review of
+prospective studies reports similar benefits \cite{yi2025effects}. During COVID-19, Hegde et al.\
+built a Raspberry Pi and infrared-camera screening system reporting 97\% accuracy for fever detection
+and 77\% for cyanosis \cite{hegde2020autotriage}. Tahernejad et al.\ reviewed 19 studies of AI-enhanced
+triage in emergencies and disasters \cite{tahernejad2024application}.
+
+\paragraph{Video-based triage.}
+Ip et al.\ \cite{ip2024hospitalization} recorded short smartphone videos of ED patients after nurse
+triage at a US academic hospital and predicted hospital admission (a binary target). The video-only
+model reached an AUROC of 0.693 (95\% CI 0.689--0.696); triage clinical data alone gave 0.678, and the
+combination 0.714. Baskaran et al.\ used facial landmark detection on thermal images as a prognostic
+tool in the ED \cite{baskaran2022using}.
+
+\subsection{Corrections Since the Proposal}\label{sec:lit-corrections}
+Checking the references during implementation led to three corrections (recorded as ADR-010):
+\begin{enumerate}
+  \item \textbf{The ``nurse triage AUC $\approx$ 0.67'' figure has no citation.} It may be a rounding of
+        Ip et al.'s 0.678, which belongs to a \emph{model} trained on triage clinical data, not to
+        nurses. It is removed. The nurse comparison will instead be made on the same PAHS patients,
+        using the triage category the nurse actually assigned (if the hospital export contains it).
+  \item \textbf{Ip et al.'s AUROC is context, not a benchmark.} It is a binary admission AUROC from a
+        different country, camera, timing (after triage) and label. Our primary metric is a
+        three-class macro AUC. The report will show literature values in a separate column and never
+        claim that the model ``beats'' them.
+  \item \textbf{Gap statement.} The proposal stated that no published study had used computer vision
+        for triage in any hospital setting, while its own references include camera-based work in
+        emergency care: video-based admission prediction \cite{ip2024hospitalization}, thermal facial
+        imaging as a prognostic tool \cite{baskaran2022using} and infrared camera screening
+        \cite{hegde2020autotriage}. The claim is withdrawn, and the gap is restated more narrowly below.
+\end{enumerate}
+
+\subsection{Gap Analysis (revised)}
+\begin{enumerate}
+  \item Camera-based assessment in emergency care exists but is at an early stage. The studies we
+        found use phone or purpose-placed cameras: Ip et al.\ \cite{ip2024hospitalization} recorded
+        phone clips \emph{after} nurse assessment, and other work targets specific signs such as facial
+        temperature \cite{baskaran2022using} or fever and cyanosis \cite{hegde2020autotriage}. No study
+        we found uses the hospital's \emph{existing CCTV} to assess overall acuity in the
+        \emph{pre-triage} window.
+  \item We found no study that re-scores waiting patients continuously to detect deterioration.
+  \item We found no system trained or validated on real ED CCTV from an LMIC hospital, which limits how
+        far existing results transfer to settings like Nepal.
+  \item Clinical adoption needs explanations that staff can check, calibrated probabilities and a clear
+        human-in-the-loop design; prior work rarely reports all three together.
+\end{enumerate}

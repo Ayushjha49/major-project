@@ -1,0 +1,60 @@
+% ---------------------------------------------------------------------------------------------
+% Preamble for the progress report. Layout follows the proposal-defence report (A4, Times,
+% 1.5 spacing, numbered sections, roman-numbered front matter, numeric references).
+% ---------------------------------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}                      % must precede newtxmath
+\usepackage{newtxtext,newtxmath}          % Times, as in the proposal
+\usepackage[a4paper,left=1.25in,right=1in,top=1in,bottom=1in]{geometry}
+\usepackage{setspace}
+\setstretch{1.5}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{caption}
+\captionsetup{font={bf,it},labelsep=colon,skip=6pt}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.misc}
+\usepackage{pgfgantt}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tocloft}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+
+% Table rows breathe a little more under 1.5 spacing
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Inline code / file names
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+% Items only the team can fill in (ethics status, dates, logo). They print in blue so that
+% none of them can be missed before submission. Search the sources for "\teamtodo".
+\newcommand{\teamtodo}[1]{\textcolor{blue}{\textbf{[TEAM:} #1\textbf{]}}}
+
+% Every number obtained on synthetic data is a pipeline test (ADR-004).
+\newcommand{\pipelinetest}{\textcolor{red!70!black}{\textbf{PIPELINE TEST --- NOT RESEARCH RESULTS}}}
+\newcommand{\notmeasured}{\textit{not yet measured}}
+
+% Status colours used in tables and the Gantt chart
+\definecolor{stDone}{RGB}{46,125,50}
+\definecolor{stPartial}{RGB}{239,160,0}
+\definecolor{stPending}{RGB}{150,150,150}
+\definecolor{stBlocked}{RGB}{198,40,40}
+\newcommand{\stdone}{\textcolor{stDone}{\textbf{Done}}}
+\newcommand{\stpartial}{\textcolor{stPartial!80!black}{\textbf{Partly done}}}
+\newcommand{\stpending}{\textcolor{stPending!70!black}{\textbf{Pending}}}
+\newcommand{\stblocked}{\textcolor{stBlocked}{\textbf{Blocked}}}
+
+\renewcommand{\refname}{References}
