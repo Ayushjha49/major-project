@@ -1,0 +1,16 @@
+# Pipeline viewer (demo only). NOT part of the research pipeline; see README.md.
+# Pipeline settings themselves come from the project's own configs (read, never edited):
+#   configs/segmentation/{default,synthetic}.yaml, configs/inference/{default,synthetic}.yaml,
+#   configs/preprocess/default.yaml, configs/model/pose_mlp.yaml (pose_input).
+# Only demo-specific choices live here.
+host: 127.0.0.1          # localhost only: the frames may show real team members
+port: 8001               # the nurse dashboard uses 8000
+max_side: 960            # phone frames are shrunk to this long side when decoded (memory)
+max_seconds: 30          # longer clips are cut after this many seconds
+display_width: 720       # width of the images written for the page
+num_display_frames: 12   # frames shown in stages 1-4
+blur_faces: true         # default; `--no-blur` turns it off (images are written already blurred)
+auto_play_seconds: 8     # Play: seconds per stage
+auto_zone_band: 0.3      # default entrance zone: a band this wide along the nearest frame edge
+pose_batch: 4            # frames per pose-detector call (memory)
+pose_input_model: pose_mlp   # configs/model/<name>.yaml whose pose_input sets the pose tensor shape
