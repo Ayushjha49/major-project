@@ -71,7 +71,7 @@ def read_recordings(path: Path | str) -> pd.DataFrame:
 
 
 def _check_inside(path: Path, base: Path, what: str) -> None:
-    """Raw inputs must come from this source's own folder: never from another source tree (PROJECT_RULES.md)."""
+    """Raw inputs must come from this source's own folder, never another source tree (PROJECT_RULES.md)."""
     try:
         path.resolve().relative_to(base.resolve())
     except ValueError as e:
