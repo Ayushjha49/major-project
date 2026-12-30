@@ -3,7 +3,7 @@
 Tables (one database file per deployment folder, one data source per file):
 
 * ``meta``      the file's data source, fixed when it is created. Opening the same file for another
-                source raises ``AuditSourceError``, because sources are never mixed (PROJECT_RULES.md, ADR-004).
+                source raises ``AuditSourceError``, as sources are never mixed (PROJECT_RULES.md, ADR-004).
 * ``sessions``  one row per server start: model, τ, provenance, watermark.
 * ``events``    the audit trail. ``seq`` is the global order, and the WebSocket and ``/events?after=``
                 use it too. **Append-only**: triggers abort any UPDATE or DELETE. Each row stores
