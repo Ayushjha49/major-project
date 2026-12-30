@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline viewer (demo): PIPELINE TEST — NOT RESEARCH RESULTS</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="banner" role="alert">PIPELINE TEST — NOT RESEARCH RESULTS / demo</div>
+<header id="bar">
+  <div class="brand">How a clip is prepared <span class="muted">· step by step</span></div>
+  <label class="pick">Clip
+    <select id="clip"></select>
+  </label>
+  <div class="controls">
+    <button id="prev" title="Previous stage (←)">◀ Previous</button>
+    <span id="counter">–</span>
+    <button id="next" title="Next stage (→)">Next ▶</button>
+    <button id="play" title="Play / pause (space)">▶ Play</button>
+    <button id="fs" title="Full screen (F)">⛶ Full screen</button>
+  </div>
+</header>
+<nav id="steps" aria-label="stages"></nav>
+<main id="stage">
+  <p class="muted">Loading…</p>
+</main>
+<footer id="foot">
+  <span id="badges"></span>
+  <span class="muted">Decision support only: every suggestion needs a nurse's confirmation. Synthetic demo model, no accuracy claims.</span>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>
